@@ -1,0 +1,50 @@
+*{box-sizing:border-box}
+body{font:15px/1.5 'Manrope Variable',sans-serif;background:#f3f8f5;color:#15392f}
+header,.linea,.acciones,article,.identidad,.logo,.horas,h3,.vacio{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.linea,article{justify-content:space-between}
+header{background:white;border-bottom:1px solid #ddeae2;padding:18px max(5%,calc(50% - 580px))}
+.logo{font-size:24px;color:#00654b;letter-spacing:-1px;font-weight:850}
+.logo svg{width:40px;height:40px;border-radius:14px;background:#007958;color:white;padding:7px}
+main{width:min(1160px,90%);margin:36px auto}
+h1,h2,h3{letter-spacing:-.045em;line-height:1.25;margin:6px 0}
+h1{font-size:clamp(25px,3vw,36px)}
+h2{font-size:20px;margin-bottom:16px}
+h3{font-size:16px;margin:20px 0 10px}
+.fecha:first-letter{text-transform:uppercase}
+small{font-size:11px;font-weight:850;letter-spacing:.14em;color:#367260}
+.nota,.detalle,p,.vacio{color:#556e65;font-size:14px}
+button,select,input{background:white;border:1px solid #d3e2da;color:#174d3d;border-radius:12px;padding:11px 14px;font:inherit;font-size:14px;min-height:42px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:700}
+button:hover,button[aria-pressed=true]{background:#e1f4e9;border-color:#67b294}
+button.principal{background:#007858;color:white;border-color:#007858}
+button.principal:hover{background:#005841}
+button:disabled{opacity:.6}
+.cancelar{color:#914338;border-color:transparent}
+.controles{margin:24px 0 18px}
+.stats,.grid{display:grid;gap:20px;grid-template-columns:repeat(3,1fr);margin:20px 0}
+.stats div{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;border-radius:20px;background:#feeada;padding:20px;font-weight:700;color:#8e400e}
+.stats div:nth-child(2){background:#daeede;color:#075f48}
+.stats div:last-child{background:#eae6fc;color:#533a88}
+.stats b{font-size:30px}
+.grid{grid-template-columns:1.65fr 1fr}
+section,form{background:white;padding:24px;border-radius:22px;box-shadow:0 5px 18px #10463006;border:1px solid #e1ebe5;margin-bottom:18px}
+article{border-top:1px solid #edf0ee;padding:16px 0}
+.identidad{overflow-wrap:anywhere}
+.avatar{border-radius:50%;display:grid;place-items:center;width:44px;height:44px}
+.Pachuca{background:#ede5ff;color:#6540b5}
+.Actopan{background:#ffedd9;color:#a84300}
+i{display:inline-block;width:10px;height:10px;border-radius:50%}
+i.Pachuca{background:#966bdb}i.Actopan{background:#f87e34}
+.horas button{padding:8px 13px;background:#f6fbf8}
+.horas button:hover{background:#d6f5e6}
+.aviso,.cruce{background:#fff0df;color:#803709;padding:16px;border-radius:14px;margin:12px 0}
+.vacio{padding:30px 0;justify-content:center;flex-direction:column}
+.login,.fondo{min-height:100vh;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 20% 20%,#c8ebd7,transparent 45%),radial-gradient(circle at 90% 85%,#ede5ff,transparent 45%)}
+form{width:min(440px,100%);padding:32px;box-shadow:0 15px 50px #18473910}
+form .logo{margin-bottom:36px}
+form h1{font-size:28px}
+form label{display:block;margin:18px 0;font-size:14px;font-weight:700}
+form input,form select,form .principal{display:block;margin-top:6px;width:100%;font-weight:550}
+form .principal{display:flex}
+.fondo{position:fixed;inset:0;background:#103b3066;overflow:auto;backdrop-filter:blur(4px)}
+@media(max-width:930px){.grid{grid-template-columns:1fr}.stats div{display:flex;flex-direction:column;gap:3px;padding:14px 5px;font-size:12px;text-align:center}.stats{gap:8px}.stats b{font-size:24px}section{padding:16px}.acciones{gap:5px}.acciones button{padding:9px}.nota{font-size:12px}header .nota{display:none}main{margin:22px auto}.controles input{max-width:150px;padding:6px}form{padding:20px}}

@@ -1,0 +1,87 @@
+import 'reflect-metadata';
+import {NestFactory} from '@nestjs/core';
+import {Controller,Module,Get,Post,Req,Res} from '@nestjs/common';
+import {randomBytes,timingSafeEqual,argon2} from 'node:crypto';
+import {promisify} from 'node:util';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {conectar} from './database.mts';
+import {dia,modificar,hoyMX,Regla} from './src/agenda/application/dia.mts';
+
+const puerto=Number(process.env.PORT||4317);
+const ruta=resolve(process.env.TENIMED_DATA||'.local');
+mkdirSync(ruta,{recursive:true});
+const base=await conectar(ruta+'/agenda',process.env.TENIMED_DATABASE_URL);
+const sesiones=new Map<string,number>();
+let intentos:number[]=[];
+const hash=async (clave:string,salt:string)=>await promisify(argon2)('argon2id',{
+  message:clave,nonce:Buffer.from(salt,'hex'),memory:19456,passes:2,parallelism:1,tagLength:32
+});
+class AgendaController{
+ async api(req:any,res:any){
+  res.set('Cache-Control','no-store');
+  const token=/\btm=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1]||'';
+  const activo=(sesiones.get(token)||0)>Date.now();
+  const p=req.body||{};
+  const error=(texto:string,status=400)=>res.status(status).json({error:texto});
+  try{
+    if(req.method==='GET'){
+      const primera=!(await base.db.query('SELECT id FROM personal')).rows.length;
+      if(!activo)return res.json({primera,activo:false});
+      return res.json(await dia(base.db,req.query.fecha||hoyMX()));
+    }
+    if(req.headers.origin!=='http://'+req.headers.host||!req.is('application/json'))return error('Origen inválido',403);
+    if(p.accion==='salir'){
+      sesiones.delete(token);res.clearCookie('tm');return res.json({});
+    }
+    if(p.accion==='crearCuenta'||p.accion==='entrar'){
+      intentos=intentos.filter(t=>Date.now()-t<60000);
+      if(intentos.length>=8)return error('Espera un minuto para volver a intentar',429);
+      intentos.push(Date.now());
+      const registro=(await base.db.query('SELECT * FROM personal WHERE id=1')).rows[0];
+      if(typeof p.clave!=='string'||p.clave.length<12||p.clave.length>128)return error('Usa entre 12 y 128 caracteres');
+      if(!registro&&p.accion==='crearCuenta'){
+        const salt=randomBytes(16).toString('hex');
+        const clave=await hash(p.clave,salt);
+        await base.db.query('INSERT INTO personal(id,salt,clave) VALUES (1,$1,$2)',[salt,clave.toString('hex')]);
+      }else if(!registro||p.accion!=='entrar'||!timingSafeEqual(await hash(p.clave,registro.salt),Buffer.from(registro.clave,'hex'))){
+        return error('Revisa tus datos de acceso');
+      }
+      const sid=randomBytes(32).toString('hex');
+      sesiones.set(sid,Date.now()+3600000);
+      res.cookie('tm',sid,{httpOnly:true,sameSite:'strict',maxAge:3600000});
+      return res.json({ok:true});
+    }
+    if(!activo)return error('Inicia sesión de nuevo',401);
+    return res.json(await base.transaccion(cx=>modificar(cx,p)));
+  }catch(e){
+    if(e instanceof Regla)return error(e.message,409);
+    console.error(e instanceof Error?e.name:'Error');
+    return error('No se guardó la operación. Actualiza e intenta de nuevo.',500);
+  }
+ }
+ get(q:any,r:any){return this.api(q,r)}
+}
+Controller('api')(AgendaController);
+for(const [key,decorar] of [['get',Get],['api',Post]] as const){
+  const proto=AgendaController.prototype;
+  Req()(proto,key,0);Res()(proto,key,1);
+  decorar()(proto,key,Object.getOwnPropertyDescriptor(proto,key)!);
+}
+class Piloto{}
+Module({controllers:[AgendaController]})(Piloto);
+const app=await NestFactory.create(Piloto,{cors:false,logger:['error','warn']});
+app.use((req:any,res:any,next:any)=>{
+ if(!['localhost:'+puerto,'127.0.0.1:'+puerto].includes(req.headers.host))return res.sendStatus(403);
+ res.set('X-Frame-Options','DENY');next();
+});
+app.useStaticAssets(resolve('apps/web/dist'));
+await app.listen(puerto,'127.0.0.1');
+console.log('TeniMed local http://127.0.0.1:'+puerto);
+if(process.platform==='win32' && process.argv.includes('--abrir')){
+  const {execFile}=await import('node:child_process');
+  execFile('rundll32.exe',['url.dll,FileProtocolHandler','http://127.0.0.1:'+puerto]);
+}
+async function cerrar(){await app.close();await base.cerrar();process.exit()}
+process.once('SIGINT',cerrar);
+process.once('SIGTERM',cerrar);

@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+.local/
+.env*
+*.zip
+dist/
+TeniMed-Demo.html
+*.log

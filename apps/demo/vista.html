@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeniMed · Agenda de prueba</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f7f4;color:#163e34;font:16px/1.45 "Segoe UI",sans-serif}
+header,main{max-width:1150px;margin:auto;padding:22px 4%}header,.line,.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #d8e5df}.logo{font-size:25px;letter-spacing:-1px;font-weight:750}.logo i{display:inline-grid;place-items:center;background:#006748;color:white;border-radius:12px;margin-right:9px;width:39px;height:39px;font-style:normal}
+small,label{display:block;font-size:14px;color:#506c63}h1{font-size:clamp(27px,4vw,39px);letter-spacing:-1.3px;margin:7px 0}h2{font-size:20px;letter-spacing:-.45px;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:1fr 1.25fr;gap:20px;margin-top:24px}section{background:white;padding:24px;border-radius:23px;border:1px solid #deebe3;margin-bottom:16px}
+button,select{font:inherit;font-size:15px;color:#145443;background:white;border:1px solid #c8dbd0;border-radius:11px;padding:10px 13px;cursor:pointer}
+button:hover{border-color:#006849;background:#eaf6ee}button[aria-pressed=true],.go{background:#006849;color:white;border-color:#006849}.go:hover{background:#004632}button:disabled{opacity:.55;cursor:default}
+select,#enviar{width:100%;margin-top:6px}label{margin:15px 0 7px}.options{display:flex;gap:7px;flex-wrap:wrap}.options button{flex:1 0 72px}
+.row{border-top:1px solid #e3ebe7;padding:15px 0}.person{display:flex;align-items:center;gap:10px}.avatar{border-radius:50%;width:42px;height:42px;display:grid;place-items:center;font-weight:600}
+.Pachuca{background:#ede5ff;color:#6540b5}.Actopan{background:#ffedd9;color:#a84300}
+#mensaje{padding:13px 18px;background:#ddf0e5;border-radius:14px;margin-top:16px}#mensaje.error{background:#ffebdc;color:#843600}
+.tag{font-size:12px;font-weight:700;letter-spacing:1.4px;color:#326b58}.actions{display:flex;gap:7px}.actions button{font-size:14px;padding:8px 10px}
+#enviar{margin-top:20px}.calendar{background:#e4f0ea;border-radius:15px;padding:16px}.calendar label{margin:0;color:#164836;font-weight:600}.calendar small{margin:5px 0 0 24px}
+@media(max-width:810px){.grid{grid-template-columns:1fr}section{padding:18px}.actions{margin-left:auto}}
+</style>
+<header><div class="logo"><i>T</i>TeniMed</div><small>Simulador local · Datos ficticios</small><button id="reset">Reiniciar demo</button></header>
+<main><div class="tag">VIERNES · 18 DE DICIEMBRE DE 2026</div><h1>Agenda del consultorio</h1>
+<small>Prueba un día de atención en Pachuca y Actopan. Al recargar se reinicia todo.</small>
+<div id="mensaje" role="status">Elige una hora y envía la solicitud. Después podrás aprobarla desde el panel del médico.</div>
+<div class="grid"><div><section><div class="tag">01 · PACIENTE</div><h2>Solicitar cita con Teni</h2>
+<label for="persona">¿Para quién es la consulta?</label><select id="persona"></select>
+<label>Consultorio</label><div id="sedes" class="options"></div>
+<label id="intervalo"></label><div id="horas" class="options"></div>
+<button class="go" id="enviar" disabled>Enviar solicitud</button></section>
+<div class="calendar"><label><input id="evento" type="checkbox" checked> Evento personal de 09:00 a 09:30</label><small>Google Calendar simulado. Desactívalo y observa las horas libres en Pachuca.</small></div></div>
+<div><section><div class="tag">02 · MÉDICO</div><h2 id="titulo"></h2><div id="pendientes"></div></section>
+<section><h2>Citas confirmadas</h2><div id="confirmadas"></div></section></div></div>
+</main>
+<script>
+'use strict';
+/* MODELO */
+const el=id=>document.getElementById(id);
+let citas=ejemplo(),sede='Pachuca',hora=null;
+const reloj=m=>[Math.floor(m/60),m%60].map(n=>String(n).padStart(2,'0')).join(':');
+function aviso(t,error=false){el('mensaje').textContent=t;el('mensaje').className=error?'error':''}
+function boton(t,accion,activo){
+ const b=document.createElement('button');b.textContent=t;b.onclick=accion;
+ if(activo!==undefined)b.setAttribute('aria-pressed',String(activo));return b;
+}
+async function pintar(){
+ const nombre=el('persona').value;
+ el('persona').replaceChildren(...pacientes.filter(n=>!citas.some(c=>c.paciente===n)).map(n=>new Option(n,n,false,n===nombre)));
+ if(!el('persona').length)el('persona').add(new Option('Todos tienen cita activa',''));
+ el('sedes').replaceChildren(...Object.keys(sedes).map(s=>boton(s,()=>{sede=s;hora=null;pintar()},s===sede)));
+ const r=await consultarDia(citas,sede,el('evento').checked);
+ el('intervalo').textContent='Horarios disponibles · 30 min';
+ if(!r.horarios.some(h=>h.inicio===hora))hora=null;
+ el('horas').replaceChildren(...r.horarios.map(h=>boton(reloj(h.inicio),()=>{hora=h.inicio;pintar()},h.inicio===hora)));
+ if(!r.horarios.length)el('horas').textContent=r.estado==='sin_cupo'?'Sin cupo':'Se requiere revisión';
+ el('enviar').disabled=hora===null||!el('persona').value;
+ el('enviar').textContent=hora===null?'Enviar solicitud':'Solicitar a las '+reloj(hora);
+ el('pendientes').replaceChildren();el('confirmadas').replaceChildren();
+ for(const c of [...citas].sort((a,b)=>a.inicio-b.inicio)){
+  const p=c.estado==='pendiente', fila=document.createElement('div');fila.className='row';
+  const info=document.createElement('div');info.className='person';
+  const inicial=document.createElement('span');inicial.className='avatar '+c.sede;inicial.textContent=c.paciente.split(' ').map(n=>n[0]).join('');
+  const titulo=document.createElement('strong');titulo.textContent=c.paciente;
+  const sub=document.createElement('small');sub.textContent=c.sede+' · '+reloj(c.inicio);
+  titulo.append(sub);info.append(inicial,titulo);
+  const acciones=document.createElement('div');acciones.className='actions';
+  if(p){const ok=boton('Aprobar',()=>cambiar(c,true));ok.className='go';acciones.append(ok)}
+  acciones.append(boton(p?'Rechazar':'Cancelar cita',()=>cambiar(c,false)));
+  fila.append(info,acciones);el(p?'pendientes':'confirmadas').append(fila);
+ }
+ el('titulo').textContent='Solicitudes pendientes · '+el('pendientes').childElementCount;
+ for(const id of ['pendientes','confirmadas'])if(!el(id).childElementCount)el(id).textContent='Sin citas en esta sección.';
+}
+async function cambiar(c,ok){
+ try{citas=await resolver(citas,c.paciente,ok,el('evento').checked);
+ aviso(ok?'Cita aprobada para '+c.paciente+'.':'Se retiró la cita de '+c.paciente+'. Se recalculó la disponibilidad.')}
+ catch(e){aviso(e.message,true)}await pintar();
+}
+el('enviar').onclick=async()=>{
+ const n=el('persona').value;
+ try{citas=await solicitar(citas,sede,hora,n,el('evento').checked);hora=null;aviso('Solicitud de '+n+' recibida. Falta la aprobación del médico.')}
+ catch(e){aviso(e.message,true)}await pintar();
+};
+el('evento').onchange=()=>{aviso('Calendario actualizado. Las citas existentes se conservan.');pintar()};
+el('reset').onclick=()=>{el('evento').checked=true;el('persona').replaceChildren();citas=ejemplo();sede='Pachuca';hora=null;aviso('Demo reiniciada.');pintar()};
+pintar();
+</script></html>
