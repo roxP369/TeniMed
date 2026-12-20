@@ -5,13 +5,14 @@ import {randomBytes,timingSafeEqual,argon2} from 'node:crypto';
 import {promisify} from 'node:util';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {conectarLocal} from './local.mts';
 import {conectar} from './database.mts';
 import {dia,modificar,hoyMX,Regla} from './src/agenda/application/dia.mts';
 
 const puerto=Number(process.env.PORT||4317);
 const ruta=resolve(process.env.TENIMED_DATA||'.local');
 mkdirSync(ruta,{recursive:true});
-const base=await conectar(ruta+'/agenda',process.env.TENIMED_DATABASE_URL);
+let base:Awaited<ReturnType<typeof conectar>>;
 const sesiones=new Map<string,number>();
 let intentos:number[]=[];
 const hash=async (clave:string,salt:string)=>await promisify(argon2)('argon2id',{
@@ -43,7 +44,7 @@ class AgendaController{
       if(!registro&&p.accion==='crearCuenta'){
         const salt=randomBytes(16).toString('hex');
         const clave=await hash(p.clave,salt);
-        await base.db.query('INSERT INTO personal(id,salt,clave) VALUES (1,$1,$2)',[salt,clave.toString('hex')]);
+        await base.transaccion(cx=>cx.query('INSERT INTO personal(id,salt,clave) VALUES (1,$1,$2)',[salt,clave.toString('hex')]));
       }else if(!registro||p.accion!=='entrar'||!timingSafeEqual(await hash(p.clave,registro.salt),Buffer.from(registro.clave,'hex'))){
         return error('Revisa tus datos de acceso');
       }
@@ -70,18 +71,47 @@ for(const [key,decorar] of [['get',Get],['api',Post]] as const){
 }
 class Piloto{}
 Module({controllers:[AgendaController]})(Piloto);
-const app=await NestFactory.create(Piloto,{cors:false,logger:['error','warn']});
+const app=await NestFactory.create(Piloto,{cors:false,logger:['warn']});
 app.use((req:any,res:any,next:any)=>{
  if(!['localhost:'+puerto,'127.0.0.1:'+puerto].includes(req.headers.host))return res.sendStatus(403);
+ if(!base)return res.status(503).set('Retry-After','2').send('<meta http-equiv="refresh" content="2">Abriendo TeniMed...');
  res.set('X-Frame-Options','DENY');next();
 });
 app.useStaticAssets(resolve('apps/web/dist'));
-await app.listen(puerto,'127.0.0.1');
-console.log('TeniMed local http://127.0.0.1:'+puerto);
-if(process.platform==='win32' && process.argv.includes('--abrir')){
-  const {execFile}=await import('node:child_process');
-  execFile('rundll32.exe',['url.dll,FileProtocolHandler','http://127.0.0.1:'+puerto]);
+function abrir(){
+ if(process.platform==='win32' && process.argv.includes('--abrir')){
+  void import('node:child_process').then(({execFile})=>{
+   execFile('rundll32.exe',['url.dll,FileProtocolHandler','http://127.0.0.1:'+puerto]);
+  });
+ }
 }
-async function cerrar(){await app.close();await base.cerrar();process.exit()}
-process.once('SIGINT',cerrar);
-process.once('SIGTERM',cerrar);
+// Reservar el puerto antes de abrir PGlite evita que un doble clic abra dos escritores.
+try{
+ await app.listen(puerto,'127.0.0.1');
+}catch(e){
+ if(e.code!=='EADDRINUSE')throw e;
+ console.log('El puerto ya esta ocupado. Si TeniMed esta abierto, usa http://127.0.0.1:'+puerto);
+ process.exit(0);
+}
+try{
+ const url=process.env.TENIMED_DATABASE_URL;
+ base=url?await conectar(ruta,url):await conectarLocal(ruta);
+}catch(e){
+ await app.close();
+ console.error('No se pudo abrir la agenda. Comprueba los permisos de escritura y que no haya otra instancia abierta.');
+ if(!process.env.TENIMED_DATABASE_URL)console.error('Carpeta:',ruta);
+ console.error(e instanceof Error?e.message:'Error de inicio');
+ process.exit(1);
+}
+console.log('TeniMed local http://127.0.0.1:'+puerto);
+abrir();
+let cerrando=false;
+export async function cerrar(){
+ if(cerrando)return;
+ cerrando=true;
+ await app.close();
+ await base.cerrar();
+}
+for(const evento of ['SIGINT','SIGTERM','SIGBREAK','SIGHUP']){
+ process.on(evento,()=>cerrar().catch(e=>{console.error(e.message);process.exitCode=1}));
+}
