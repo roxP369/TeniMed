@@ -1,31 +1,85 @@
-# TeniMed · Agenda local 0.3.1
+# TeniMed
 
-## Abrir en Windows
+**Agenda de traumatología para un médico que atiende en Pachuca y Actopan, Hidalgo.**
 
-Extrae el ZIP en una carpeta propia y abre Iniciar-TeniMed.cmd. En el proyecto existente basta abrir el iniciador en la raíz. Requiere Node 24 LTS actualizado o el entorno probado con Node 25.8.1. El primer arranque desde el ZIP usa internet para instalar las dependencias del archivo de bloqueo. Mantén abierta la consola. Si no se abre el navegador, entra a http://127.0.0.1:4317 cuando aparezca el mensaje de inicio.
+TeniMed reúne las solicitudes de ambas sedes en una sola agenda. Cada solicitud aparta un horario de 30 minutos y queda pendiente hasta que el médico la aprueba o la rechaza. El médico puede mover una cita a otra sede sin perder su estado de aprobación.
 
-La primera persona que entra crea la única contraseña local (12 a 128 caracteres). Usa una contraseña exclusiva y datos ficticios. La sesión dura una hora. Al salir o reiniciar, vuelve a entrar con esa contraseña. No hay recuperación automatizada. Los datos se conservan en .local/agenda.tar.gz. No compartas la carpeta .local. En OneDrive puede sincronizarse, por lo que conviene usar una carpeta local sin sincronización. Para detener el servidor pulsa Ctrl+C.
+**Piloto local 0.3.1** · React · Vite · TypeScript · NestJS · PostgreSQL con PGlite
 
-## Actualizar desde 0.3
+[Ejecutar el piloto](#ejecutar-el-piloto) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [Requisitos](docs/TeniMed-SRS.md)
 
-Cierra la versión anterior antes de iniciar la nueva. Al abrir por primera vez, TeniMed importa la carpeta .local/agenda desde una copia temporal y conserva la original. A partir de ahí usa el archivo .local/agenda.tar.gz. No lo borres para reiniciar el sistema, pues volverías a los datos anteriores. Mantén una sola instancia por carpeta, incluso si cambias el puerto. No abras la misma base desde dos equipos.
+![Agenda con dos solicitudes pendientes, dos citas confirmadas y nueve horarios disponibles entre Pachuca y Actopan](docs/agenda.png)
 
-El piloto usa PGlite en memoria y guarda una copia comprimida de la base completa tras cada cambio antes de responder. Esto evita crear archivos de bloqueo de PostgreSQL en OneDrive. Es una solución para pruebas pequeñas. Si falla el guardado, revisa permisos y espacio libre, reinicia y verifica el último cambio.
+## ¿Qué pasa si el médico bloquea las 09:00 después de confirmar una cita?
 
-## Reproducir el conflicto de Luis Pérez
+El resultado depende de dónde se origine el cambio. En ambos casos el médico conserva el control de la cita.
 
-1. Elige un viernes futuro y pulsa 09:00 en Pachuca. Escribe Luis Pérez y guarda la solicitud. Apruébala.
-2. Intenta bloquear 09:00–09:30. TeniMed debe advertir que hay una cita y descartar el bloqueo.
-3. Cierra el cuadro y pulsa Simular evento externo para el mismo horario. La cita se conserva y aparece la alerta.
-4. Pulsa Mover y elige Actopan a las 13:30. La cita conserva la aprobación y el evento sigue ocupando las 09:00. También puedes quitar el evento si el médico resolvió el conflicto en su calendario.
-5. Recarga la página para verificar la persistencia. Cancelar exige una confirmación. No se envían mensajes reales.
+| Situación | Respuesta de TeniMed |
+| --- | --- |
+| El médico intenta bloquear el horario desde la agenda | Identifica las citas afectadas y rechaza el bloqueo hasta que el médico las resuelva. |
+| Aparece un evento externo simulado | Conserva la cita, marca el conflicto y permite moverla, cancelarla o retirar el evento. |
+| El evento coincide con una solicitud pendiente | Impide aprobarla mientras persista el conflicto. |
+| El médico reprograma la cita | Valida el destino, conserva la aprobación y mantiene ocupado el horario anterior si sigue ahí el evento externo. |
 
-## Cómo está hecho
+<details>
+<summary>Ver el conflicto de las 09:00 en la agenda</summary>
 
-- React y Vite en apps/web. La interfaz llama a /api en el mismo servidor NestJS.
-- apps/api/src/agenda/application/dia.mts coordina las operaciones y reutiliza la regla de intervalos de domain/disponibilidad.mts. Para mover una cita excluye su propia reserva al comprobar el destino.
-- El adaptador database.mts usa PGlite, PostgreSQL integrado. El SQL bloquea la fila del médico durante los cambios y evita horarios activos duplicados. Hay un adaptador pg opcional para una base vacía de pruebas con TENIMED_DATABASE_URL mediante npm start. El iniciador de Windows usa exclusivamente la base local.
-- npm run build recompila la interfaz después de editarla. npm test ejecuta las pruebas de lógica y base integrada. node apps/web/prueba.mjs ejecuta el recorrido en Chrome con su propia base temporal tras compilar.
-- Por las restricciones de escritura de este equipo los metadatos de Git residen en apps/.git y el árbol de trabajo abarca la raíz. Usa git -C apps status desde la raíz original. El ZIP no contiene el historial.
+![La alerta identifica la cita de Luis Pérez en Pachuca y el evento simulado de 09:00 a 09:30](docs/conflicto.png)
 
-**Límites del corte actual.** Un solo médico local. Intervalos de 30 minutos de prueba. Se compara el nombre para identificar duplicados y dos homónimos podrían interferir. Los turnos anteriores siguen activos hasta cancelarlos. Se permite gestión manual desde hoy sin validar hora pasada del día actual. No hay atención por WhatsApp, calendario real, expiración, verificación de pacientes, múltiples cuentas, roles, 2FA, recuperación, auditoría completa ni despliegue público. Las reglas del SRS son objetivos del piloto, no garantías de esta entrega. No usar con pacientes reales.
+Para reproducirlo, elige un viernes futuro, registra a Luis Pérez a las 09:00 en Pachuca y aprueba la solicitud. Prueba **Bloquear horario** de 09:00 a 09:30. Después, cierra el diálogo y usa **Simular evento externo** para el mismo intervalo. Pulsa **Mover**, selecciona Actopan a las 13:30 y guarda. Recarga la página para comprobar que se conserva el cambio.
+
+</details>
+
+## Ejecutar el piloto
+
+Usa **solo datos ficticios**. Necesitas Git, Node.js con npm y conexión a internet para instalar las dependencias. La versión probada en Windows es Node.js 25.8.1.
+
+```bash
+git clone https://github.com/roxP369/TeniMed.git
+cd TeniMed
+npm ci
+npm run build
+npm start
+```
+
+Abre [la agenda local](http://127.0.0.1:4317) y crea una contraseña exclusiva de 12 a 128 caracteres. La sesión dura una hora. Para detener el servidor usa Ctrl+C.
+
+En Windows también puedes abrir `Iniciar-TeniMed.cmd` después de clonar o extraer el proyecto. El iniciador instala las dependencias y compila la interfaz si faltan. Mantén abierta la consola.
+
+## Arquitectura
+
+La regla que calcula los horarios libres se puede probar sin levantar el servidor ni conectar un calendario. Los intervalos que se tocan en el límite son compatibles. Por ejemplo, un bloqueo que termina a las 09:00 permite una cita que empieza a esa hora.
+
+| Componente | Responsabilidad |
+| --- | --- |
+| [Interfaz React](apps/web/src.jsx) | Presenta la agenda, filtra por sede y envía las decisiones del médico. |
+| [API NestJS](apps/api/server.mts) | Gestiona el acceso local, la sesión y las peticiones a `/api`. |
+| [Operaciones de agenda](apps/api/src/agenda/application/dia.mts) | Comprueba la disponibilidad y coordina las modificaciones dentro de una transacción. |
+| [Regla de disponibilidad](apps/api/src/agenda/domain/disponibilidad.mts) | Calcula intervalos libres a partir de la jornada, la duración y las ocupaciones. |
+| [Esquema SQL](apps/api/schema.sql) y [almacenamiento local](apps/api/local.mts) | Evitan reservas activas duplicadas y guardan los cambios al reiniciar. |
+
+[Diseño de arquitectura](docs/TeniMed-Arquitectura.md) · [Adaptador para PostgreSQL externo](apps/api/database.mts)
+
+## Pruebas
+
+| Comando | Qué comprueba |
+| --- | --- |
+| `npm test` | Disponibilidad, conflictos, cancelaciones, duplicados, migración y persistencia. |
+| `node apps/web/prueba.mjs` | Recorre en Chrome la aprobación, el conflicto y el cambio de sede con una base temporal. Requiere Chrome instalado y la interfaz compilada. |
+
+## Alcance del piloto
+
+Hay una cuenta local y dos sedes con horarios de prueba. Se usa el nombre para detectar solicitudes duplicadas, por lo que dos homónimos pueden interferir. Los turnos anteriores siguen activos hasta cancelarlos y la agenda permite elegir horas ya transcurridas del día actual.
+
+Google Calendar se simula. La sincronización real, WhatsApp, las notificaciones, la expiración de solicitudes, los permisos por usuario y la recuperación de acceso quedan pendientes. El piloto no está preparado para operar con pacientes reales.
+
+<details>
+<summary>Almacenamiento y actualización desde la versión 0.3</summary>
+
+PGlite trabaja en memoria y guarda la base comprimida en `.local/agenda.tar.gz` después de cada cambio. Usa una sola instancia por carpeta y evita compartir o sincronizar `.local`. Si falla el guardado, comprueba permisos y espacio libre, reinicia y verifica el último cambio.
+
+Cierra la versión anterior antes de actualizar. La primera apertura importa una copia de `.local/agenda` y conserva la carpeta original. Si borras el archivo comprimido, podrías volver a los datos anteriores.
+
+Para probar una base PostgreSQL externa vacía, define `TENIMED_DATABASE_URL` en el entorno antes de ejecutar `npm start`. El iniciador de Windows usa exclusivamente la base local.
+
+</details>
