@@ -1,10 +1,16 @@
-# TeniMed · Agenda local 0.3
+# TeniMed · Agenda local 0.3.1
 
 ## Abrir en Windows
 
 Extrae el ZIP en una carpeta propia y abre Iniciar-TeniMed.cmd. En el proyecto existente basta abrir el iniciador en la raíz. Requiere Node 24 LTS actualizado o el entorno probado con Node 25.8.1. El primer arranque desde el ZIP usa internet para instalar las dependencias del archivo de bloqueo. Mantén abierta la consola. Si no se abre el navegador, entra a http://127.0.0.1:4317 cuando aparezca el mensaje de inicio.
 
-La primera persona que entra crea la única contraseña local (12 a 128 caracteres). Usa una contraseña exclusiva y datos ficticios. La sesión dura una hora. Al salir o reiniciar, vuelve a entrar con esa contraseña. No hay recuperación automatizada. Los datos se conservan en .local/agenda. No compartas esa carpeta. En OneDrive puede sincronizarse, por lo que conviene usar una carpeta local sin sincronización. Para detener el servidor pulsa Ctrl+C.
+La primera persona que entra crea la única contraseña local (12 a 128 caracteres). Usa una contraseña exclusiva y datos ficticios. La sesión dura una hora. Al salir o reiniciar, vuelve a entrar con esa contraseña. No hay recuperación automatizada. Los datos se conservan en .local/agenda.tar.gz. No compartas la carpeta .local. En OneDrive puede sincronizarse, por lo que conviene usar una carpeta local sin sincronización. Para detener el servidor pulsa Ctrl+C.
+
+## Actualizar desde 0.3
+
+Cierra la versión anterior antes de iniciar la nueva. Al abrir por primera vez, TeniMed importa la carpeta .local/agenda desde una copia temporal y conserva la original. A partir de ahí usa el archivo .local/agenda.tar.gz. No lo borres para reiniciar el sistema, pues volverías a los datos anteriores. Mantén una sola instancia por carpeta, incluso si cambias el puerto. No abras la misma base desde dos equipos.
+
+El piloto usa PGlite en memoria y guarda una copia comprimida de la base completa tras cada cambio antes de responder. Esto evita crear archivos de bloqueo de PostgreSQL en OneDrive. Es una solución para pruebas pequeñas. Si falla el guardado, revisa permisos y espacio libre, reinicia y verifica el último cambio.
 
 ## Reproducir el conflicto de Luis Pérez
 
