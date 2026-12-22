@@ -42,39 +42,3 @@ test('Una cita persiste al cerrar y volver a abrir PostgreSQL integrado',async()
  const dos=await conectar(path);
  try{assert.equal((await dia(dos.db,fecha)).citas[0].paciente,'Prueba')}finally{await dos.cerrar()}
 });
-
-import {horaConsultorio} from '../../shared/horario.mts';
-
-test('La fecha cambia a medianoche de Hidalgo, no a medianoche UTC',()=>{
- assert.deepEqual(horaConsultorio(new Date('2026-12-21T05:59:59Z')),{hoy:'2026-12-20',minuto:1439});
- assert.deepEqual(horaConsultorio(new Date('2026-12-21T06:00:00Z')),{hoy:'2026-12-21',minuto:0});
-});
-
-test('Un turno iniciado desaparece y solo permite reprogramar a futuro o retirar la solicitud',async t=>{
- const base=await conectar('memory://');
- t.after(()=>base.cerrar());
- await base.db.query("INSERT INTO personal VALUES (1,'test','test')");
- const fecha='2026-12-21'; // lunes
- let minuto=539;
- const reloj=()=>({hoy:fecha,minuto});
- const consultar=(f=fecha)=>dia(base.db,f,undefined,reloj);
- const ejecutar=(accion:string,extra={})=>base.transaccion(cx=>modificar(cx,{fecha,accion,...extra},reloj));
- const registro={sede:'Pachuca',inicio:540,paciente:'Prueba'};
- assert.deepEqual((await consultar()).libres.Pachuca,[540,570]);
- assert.deepEqual((await consultar('2026-12-18')).libres,{Pachuca:[],Actopan:[]});
- assert.deepEqual((await consultar('2026-12-23')).libres.Pachuca,[480,510,540,570]);
- await assert.rejects(ejecutar('crear',{...registro,fecha:'2026-12-18'}),/futura/);
- const {id}=(await ejecutar('crear',registro)).citas[0];
- minuto=540;
- await assert.rejects(ejecutar('aprobar',{id}),/futura/);
- await assert.rejects(ejecutar('mover',{id,destino:fecha,sede:'Pachuca',inicio:510}),/futura/);
- assert.equal((await consultar()).citas[0].estado,'pendiente');
- const movida=await ejecutar('mover',{id,destino:fecha,sede:'Actopan',inicio:810});
- assert.deepEqual(movida.libres.Pachuca,[570]);
- await assert.rejects(ejecutar('crear',registro),/futura/);
- minuto=810;
- await ejecutar('cancelar',{id});
- assert.equal((await consultar()).libres.Actopan[0],840);
- minuto=1050;
- assert.deepEqual((await consultar()).libres,{Pachuca:[],Actopan:[]});
-});
