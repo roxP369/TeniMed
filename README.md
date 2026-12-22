@@ -69,9 +69,7 @@ La regla que calcula los horarios libres se puede probar sin levantar el servido
 
 ## Alcance del piloto
 
-Hay una cuenta local y dos sedes con horarios de prueba. Se usa el nombre para detectar solicitudes duplicadas, por lo que dos homónimos pueden interferir.
-
-La agenda usa la hora de Hidalgo (`America/Mexico_City`). A las 09:00 deja de ofrecer el turno de las 09:00. El servidor comprueba la hora al crear, reprogramar y aprobar. Las solicitudes pasadas siguen visibles para reprogramarlas o rechazarlas. Las citas confirmadas siguen activas hasta su cancelación.
+Hay una cuenta local y dos sedes con horarios de prueba. Se usa el nombre para detectar solicitudes duplicadas, por lo que dos homónimos pueden interferir. Los turnos anteriores siguen activos hasta cancelarlos y la agenda permite elegir horas ya transcurridas del día actual.
 
 Google Calendar se simula. La sincronización real, WhatsApp, las notificaciones, la expiración de solicitudes, los permisos por usuario y la recuperación de acceso quedan pendientes. El piloto no está preparado para operar con pacientes reales.
 
