@@ -253,3 +253,87 @@ test('Migración de nombres anteriores sin mezclar homónimos ni separar recuper
  assert.notEqual(rows[0].paciente_id,rows[2].paciente_id);
  assert.equal((await db.query('SELECT id FROM pacientes')).rows.length,2);
 });
+
+test('Jornada partida, descansos, traslado y apertura del sábado sin perder los bloqueos',async t=>{
+ const {ejecutar,consultar}=await piloto(t);
+ const inicial=(await consultar()).horario;
+ const primera={dia:1,sede:'Pachuca',inicio:480,fin:540};
+ const segunda={...primera,inicio:600,fin:660};
+ const tercera={...primera,inicio:720,fin:810,sede:'Actopan'};
+ const guardar=(franjas:any[],traslado=60)=>ejecutar('guardarSemana',{horario:{...inicial,franjas,traslado}});
+ await assert.rejects(guardar([primera,primera]),/superponen/);
+ await assert.rejects(guardar([{...primera,fin:541}]),/intervalo/);
+ await assert.rejects(guardar([segunda,tercera],61),/traslado/);
+ await assert.rejects(guardar([{...primera,dia:6,fin:1440},{...tercera,dia:0,inicio:0}]),/traslado/);
+ await ejecutar('bloquear',{inicio:600,fin:630});
+ const vista=await guardar([segunda,primera,tercera,{...primera,dia:6}]);
+ assert.deepEqual(vista.futuros.Pachuca,[480,510,630]);
+ assert.deepEqual(vista.libres.Pachuca,[630]);
+ assert.deepEqual(vista.libres.Actopan,[720,750,780]);
+ assert.deepEqual((await consultar('2026-12-26')).libres.Pachuca,[480,510]);
+ await assert.rejects(guardar([]),/cambió/);
+ await assert.rejects(ejecutar('crear',registro),/fuera de jornada/);
+});
+
+test('Un cambio de semana incompatible conserva la agenda y muestra pendientes y confirmadas',async t=>{
+ const {ejecutar,consultar}=await piloto(t);
+ const horario=(await consultar()).horario;
+ await ejecutar('crear',registro);
+ await ejecutar('directa',{...registro,fecha:'2026-12-25',paciente:'Segundo'});
+ await assert.rejects(ejecutar('guardarSemana',{horario:{...horario,franjas:[]}}),/pendiente[\s\S]*Segundo[\s\S]*confirmada/);
+ assert.deepEqual((await consultar()).horario,horario);
+ assert.equal((await consultar()).citas.length,1);
+ assert.equal((await consultar('2026-12-25')).citas.length,1);
+});
+
+test('Apertura privada para reubicar una cita sin publicar turnos ni modificar la semana',async t=>{
+ const {ejecutar,consultar}=await piloto(t);
+ const fecha='2026-12-26';
+ const extra={tipo:'extra',desde:fecha,inicio:540,fin:600,sede:'Pachuca'};
+ const sabado=await ejecutar('programar',extra);
+ assert.deepEqual(sabado.privados.Pachuca,[540,570]);
+ assert.deepEqual(sabado.libres.Pachuca,[]);
+ assert.deepEqual((await consultar('2027-01-02')).futuros.Pachuca,[]);
+ await assert.rejects(ejecutar('crear',{...registro,fecha}),/privado/);
+ const {id}=(await ejecutar('directa',registro)).citas[0];
+ const cambio=await ejecutar('mover',{...extra,id,destino:fecha});
+ assert.equal(cambio.citas[0].estado,'confirmada');
+ const quitar={id:sabado.excepciones[0].id};
+ await assert.rejects(ejecutar('retirarExcepcion',quitar),/Prueba/);
+ await ejecutar('guardarSemana',{horario:sabado.horario});
+ await ejecutar('cancelar',{fecha,id});
+ await ejecutar('retirarExcepcion',quitar);
+ assert.deepEqual((await ejecutar('programar',{...extra,privado:false})).libres.Pachuca,[540,570]);
+});
+
+test('Vacaciones inclusivas por sede con reactivación y protección de turnos',async t=>{
+ const {ejecutar,consultar}=await piloto(t);
+ const datos={tipo:'vacaciones',sede:'Pachuca',desde:'2026-12-21',hasta:'2026-12-23'};
+ const {id}=(await ejecutar('crear',{...registro,fecha:datos.hasta})).citas[0];
+ await assert.rejects(ejecutar('programar',datos),/Prueba/);
+ await ejecutar('cancelar',{fecha:datos.hasta,id});
+ const vista=await ejecutar('programar',datos);
+ assert.deepEqual(vista.futuros.Pachuca,[]);
+ assert.ok(vista.libres.Actopan.length);
+ assert.deepEqual((await consultar(datos.hasta)).futuros.Pachuca,[]);
+ await assert.rejects(ejecutar('directa',{...registro,excepcion:true}),/fuera de jornada/);
+ assert.equal((await consultar('2026-12-25')).libres.Pachuca.length,4);
+ await ejecutar('retirarExcepcion',{id:vista.excepciones[0].id});
+ const ambas=await ejecutar('programar',{...datos,sede:'Ambas'});
+ assert.deepEqual(ambas.futuros,{Pachuca:[],Actopan:[]});
+ await assert.rejects(ejecutar('programar',{tipo:'extra',desde:'2026-12-22',sede:'Pachuca',inicio:540,fin:600}),/vacaciones/);
+});
+
+test('Horarios extraordinarios respetan traslados, bloqueos y fechas válidas',async t=>{
+ const {ejecutar,consultar}=await piloto(t);
+ const horario=(await consultar()).horario;
+ await ejecutar('guardarSemana',{horario:{...horario,traslado:60}});
+ const extra={tipo:'extra',desde:'2026-12-23',sede:'Pachuca',inicio:720,fin:780};
+ await assert.rejects(ejecutar('programar',extra),/traslado/);
+ await assert.rejects(ejecutar('programar',{...extra,desde:'2027-02-30'}),/fechas/);
+ await assert.rejects(ejecutar('programar',{...extra,inicio:540}),/superpone/);
+ await ejecutar('bloquear',{fecha:extra.desde,inicio:720,fin:750});
+ const dia=await ejecutar('programar',{...extra,fin:750});
+ assert.deepEqual(dia.privados.Pachuca,[]);
+ await assert.rejects(ejecutar('guardarSemana',{horario:{...dia.horario,traslado:90}}),/traslado/);
+});

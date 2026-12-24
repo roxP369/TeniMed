@@ -2,6 +2,8 @@ import {consultarDisponibilidad} from './consultar-disponibilidad.mts';
 import type {Conexion} from '../../../database.mts';
 import {horaConsultorio,esFuturo,permiteSolicitud} from '../../../../shared/horario.mts';
 
+import {leerExcepciones,cambiarExcepcion} from './excepciones.mts';
+import {leerSemana,guardarSemana} from './semana.mts';
 import {identificar} from './pacientes.mts';
 import {exigir} from './regla.mts';
 export {Regla} from './regla.mts';
@@ -16,6 +18,7 @@ const relojReal=()=>new Date();
 
 export async function dia(db:Conexion,fecha:string,omitir?:number,reloj=relojReal){
   const n=semana(fecha);
+  const horario=await leerSemana(db);
   const reglas=(await db.query('SELECT plazo,anticipacion FROM reglas_agenda WHERE id=1')).rows[0];
   const turnos=(await db.query(`
     SELECT t.id,t.sede,t.paciente,t.paciente_id,t.inicio,t.estado,t.vence,r.id AS recuperada
@@ -34,22 +37,30 @@ export async function dia(db:Conexion,fecha:string,omitir?:number,reloj=relojRea
   const externos=bloques.filter(b=>b.origen==='externo');
   const libres:Record<string,number[]>={Pachuca:[],Actopan:[]};
   const futuros:Record<string,number[]>={Pachuca:[],Actopan:[]};
-  for(const sede of Object.keys(libres)){
-    if(sede==='Pachuca'?![1,3,5].includes(n):n===0||n===6) continue;
-    const jornada=sede==='Pachuca'?{inicio:480,fin:600}:{inicio:810,fin:1080};
+  const excepciones=await leerExcepciones(db,fecha<ahora.hoy?fecha:ahora.hoy);
+  const delDia=excepciones.filter(e=>e.desde<=fecha&&fecha<=e.hasta);
+  const privados:Record<string,number[]>={Pachuca:[],Actopan:[]};
+  const jornadas=[...horario.franjas.filter(f=>f.dia===n),...delDia.filter(e=>e.tipo==='extra')];
+  for(const jornada of jornadas.sort((a,b)=>a.inicio-b.inicio)){
+    const {sede}=jornada;
+    if(delDia.some(e=>e.tipo==='vacaciones'&&(e.sede===sede||e.sede==='Ambas')))continue;
     const r=await consultarDisponibilidad({jornada,duracion:30,
       citasVigentes:citas.map(c=>({inicio:c.inicio,fin:c.inicio+30})),
       bloqueos:bloques.filter(b=>b.origen==='interno')},
       {consultarOcupaciones:async()=>externos});
-    futuros[sede]=r.horarios.map(h=>h.inicio).filter(h=>esFuturo(fecha,h,ahora));
-    libres[sede]=futuros[sede].filter(h=>permiteSolicitud(fecha,h,reglas.anticipacion,instante));
+    const horas=r.horarios.map(h=>h.inicio).filter(h=>esFuturo(fecha,h,ahora));
+    futuros[sede].push(...horas);
+    if('privado' in jornada&&jornada.privado)privados[sede].push(...horas);
+  }
+  for(const sede of Object.keys(libres)){
+    libres[sede]=futuros[sede].filter(h=>!privados[sede].includes(h)&&permiteSolicitud(fecha,h,reglas.anticipacion,instante));
   }
   for(const c of citas)c.conflicto=externos.some(b=>cruza(c.inicio,b));
   const avisos=(await db.query(`
     SELECT id,fecha,inicio,paciente,paciente_id,vence FROM agenda_turnos
     WHERE estado='pendiente' AND vence>$1 AND vence<=$2 ORDER BY vence,id`,
     [instante,new Date(+instante+7200000)])).rows;
-  return {fecha,citas,expiradas,bloques,libres,futuros,reglas,avisos,hoy:ahora.hoy};
+  return {fecha,citas,expiradas,bloques,libres,futuros,privados,excepciones,reglas,horario,avisos,hoy:ahora.hoy};
 }
 
 export async function modificar(db:Conexion,p:any,reloj=relojReal){
@@ -65,7 +76,12 @@ export async function modificar(db:Conexion,p:any,reloj=relojReal){
   const vigente=()=>{
     exigir(cita && (!cita.vence || +new Date(cita.vence)>+reloj()),'La solicitud venció o la cita ya cambió. Actualiza la agenda.');
   };
-  if(accion==='configurar'){
+  if(accion==='programar'||accion==='retirarExcepcion'){
+    await cambiarExcepcion(db,p,actual.horario,reloj());
+    return consultar(accion==='programar'?p.desde:fecha);
+  }else if(accion==='guardarSemana'){
+    await guardarSemana(db,p.horario,actual.horario,reloj());
+  }else if(accion==='configurar'){
     const {plazo,anticipacion}=p;
     exigir([plazo,anticipacion].every(h=>Number.isInteger(h)&&h>=1&&h<=168),'Usa horas enteras de 1 a 168');
     await db.query('UPDATE reglas_agenda SET plazo=$1,anticipacion=$2 WHERE id=1',[plazo,anticipacion]);
@@ -90,6 +106,7 @@ export async function modificar(db:Conexion,p:any,reloj=relojReal){
       exigir(Number.isInteger(inicio)&&typeof sede==='string','Horario inválido');
       exigir(esFuturo(destino,inicio,horaConsultorio(ahora)),'El horario ya comenzó. Elige una hora futura.');
       exigir(Object.hasOwn(opciones,sede)&&opciones[sede].includes(inicio),'Horario ocupado o fuera de jornada');
+      exigir(accion!=='crear'||!vista.privados[sede].includes(inicio),'Horario privado para uso del consultorio.');
       if(!permiteSolicitud(destino,inicio,vista.reglas.anticipacion,ahora)){
         exigir(accion!=='crear','Se requieren al menos '+vista.reglas.anticipacion+' h de anticipación');
         exigir(p.excepcion===true,'Autoriza la excepción de anticipación para este turno');
