@@ -71,6 +71,15 @@ La regla que calcula los horarios libres se puede probar sin levantar el servido
 
 Hay una cuenta local y dos sedes con horarios de prueba. Usa exclusivamente datos ficticios.
 
+### Fechas especiales
+
+En **Fechas especiales** el consultorio puede abrir una fecha extraordinaria o cerrar una o ambas sedes por vacaciones. Los cambios no modifican la semana habitual.
+
+- Las aperturas son privadas por defecto. Permiten cita directa, reprogramación y recuperación. Para ofrecer los turnos en **Nueva solicitud**, marca la casilla que permite solicitudes. Se mantienen los bloqueos, los traslados y la anticipación mínima.
+- Las vacaciones abarcan desde el primer día hasta el último, ambos incluidos. Al día siguiente vuelve a regir la semana habitual. Si una cita o solicitud vigente resulta afectada, se muestra la lista antes de aplicar el cierre.
+- La lista de fechas vigentes y próximas permite retirar una programación. Resolver primero cualquier turno que dependa de una apertura. Las vacaciones y las aperturas de una misma sede no pueden coincidir.
+- La cuenta local es compartida. La distinción entre personal médico y asistente, el silenciamiento de notificaciones y los mensajes de WhatsApp quedan pendientes.
+
 ### Identificación de pacientes
 
 En **Nueva solicitud** o **Cita directa**, busca por nombre, folio (por ejemplo, P-00001) o teléfono mexicano completo. Selecciona la ficha si ya existe. Para crear una, escribe el nombre y la fecha de nacimiento. El teléfono de WhatsApp y el correo son opcionales. La ficha se guarda junto con la cita.
@@ -79,6 +88,15 @@ En **Nueva solicitud** o **Cita directa**, busca por nombre, folio (por ejemplo,
 - El primer perfil asociado al teléfono queda como principal. Para añadir un secundario, el consultorio debe verificar la autorización. No se pide parentesco. El perfil principal no obtiene acceso a los demás perfiles.
 - El piloto registra el teléfono manualmente. No hay cuentas de pacientes, mensajes automáticos ni expedientes clínicos.
 - La primera apertura asigna folios independientes a los turnos anteriores, salvo las recuperaciones vinculadas al original. Puede haber varios folios antiguos para la misma persona. No se fusionan automáticamente.
+
+### Horario semanal
+
+En **Horarios** elige una sede y usa **+** para añadir intervalos de atención. Los espacios entre intervalos funcionan como descansos. Si quitas todos los intervalos de un día, esa sede estará cerrada ese día de la semana. Los cambios son recurrentes y afectan a ambas sedes al guardar. No uses esta opción para una apertura excepcional de un solo sábado.
+
+- Se conservan los horarios iniciales hasta editarlos. La consulta general dura 30 minutos y el paciente no elige una categoría.
+- El traslado mínimo entre sedes empieza en cero minutos. Ajusta el valor para el recorrido habitual. Si faltan minutos entre dos jornadas de distintas sedes, corrige sus límites antes de guardar.
+- Al guardar se comprueban las solicitudes vigentes y citas confirmadas en curso o futuras. Si quedan fuera, se muestran los turnos afectados y se mantiene la semana anterior.
+- Para una cirugía usa **Bloquear horario** en la fecha correspondiente. El bloqueo manual se aplica a ambas sedes y persiste al reiniciar. El calendario externo sigue siendo una simulación.
 
 ### Plazos y recuperación
 

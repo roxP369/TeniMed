@@ -63,3 +63,24 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .coincidencias button{text-align:left;justify-content:flex-start;background:#f2faf6}
 .pacientes .nota{margin-top:6px;font-size:13px}
 .pacientes .aceptacion{background:#fff5db;padding:10px;border-radius:12px}
+
+.fondo.semana{display:block;padding:16px}
+.semana form{width:min(620px,100%);margin:auto}
+.semana h2{margin:0}
+.jornadas{margin-top:18px}
+.jornada{display:grid;grid-template-columns:100px 1fr auto;gap:10px;align-items:center;border-top:1px solid #ddeae2;padding:9px 0}
+.jornada button{padding:9px}
+.tramo{display:flex;gap:8px;align-items:center}
+.tramo+.tramo{margin-top:6px}
+.tramo select{margin:0;padding:6px;max-width:105px}
+.semana .aviso{white-space:pre-line;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+@media(max-width:540px){
+ .semana form{padding:14px}
+ .jornada{grid-template-columns:1fr auto;gap:4px}
+ .jornada>div{grid-row:2;grid-column:1/-1}
+ .tramo select{min-width:0;flex:1}
+}
+.rango{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.rango label{margin:0}
+.horas button.privado{background:#eee9ff;color:#553884;border-color:#d5c8fa}
+.semana input[type=date]{min-width:0;max-width:100%}

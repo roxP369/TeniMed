@@ -67,3 +67,29 @@ CREATE OR REPLACE VIEW agenda_turnos AS
     ((fecha::date + (inicio - 30) * interval '1 minute') AT TIME ZONE 'America/Mexico_City'))
  END AS vence,t.paciente_id
  FROM turnos t;
+
+-- El horario inicial se instala una sola vez, incluso si después se cierran todos los días.
+CREATE TABLE IF NOT EXISTS semana_consultorio (
+ id int PRIMARY KEY CHECK(id=1),
+ revision int NOT NULL DEFAULT 1,
+ traslado int NOT NULL DEFAULT 0 CHECK(traslado BETWEEN 0 AND 1440),
+ franjas jsonb NOT NULL CHECK(jsonb_typeof(franjas)='array')
+);
+INSERT INTO semana_consultorio(id,franjas)
+ SELECT 1,jsonb_agg(jsonb_build_object('dia',dia,'sede',sede,'inicio',inicio,'fin',fin) ORDER BY dia,inicio)
+ FROM (VALUES (1,'Pachuca',480,600),(3,'Pachuca',480,600),(5,'Pachuca',480,600),
+ (1,'Actopan',810,1080),(2,'Actopan',810,1080),(3,'Actopan',810,1080),
+ (4,'Actopan',810,1080),(5,'Actopan',810,1080)) AS base(dia,sede,inicio,fin)
+ ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS excepciones_agenda (
+ id serial PRIMARY KEY,
+ tipo text NOT NULL CHECK(tipo IN ('extra','vacaciones')),
+ sede text NOT NULL CHECK(sede IN ('Pachuca','Actopan','Ambas')),
+ desde date NOT NULL, hasta date NOT NULL CHECK(hasta>=desde),
+ inicio int NOT NULL, fin int NOT NULL,
+ privado boolean NOT NULL DEFAULT true,
+ CHECK(inicio>=0 AND inicio<fin AND fin<=1440 AND inicio%30=0 AND fin%30=0),
+ CHECK((tipo='extra' AND desde=hasta AND sede<>'Ambas') OR
+       (tipo='vacaciones' AND inicio=0 AND fin=1440))
+);

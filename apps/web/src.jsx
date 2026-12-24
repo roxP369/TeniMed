@@ -3,6 +3,8 @@ import {createRoot} from 'react-dom/client';
 import {CalendarDays,Clock3,CalendarPlus,ShieldCheck,LogOut,LockKeyhole,CheckCheck,CalendarX2,ChevronLeft,ChevronRight,X,TriangleAlert,HeartPulse,Inbox} from 'lucide-react';
 import '@fontsource-variable/manrope';
 import './style.css';
+import {Especiales,detalle} from './Especiales.jsx';
+import {Horarios} from './Horarios.jsx';
 import {Paciente,folio} from './Paciente.jsx';
 import {horaConsultorio,esFuturo,permiteSolicitud} from '../shared/horario.mts';
 
@@ -26,7 +28,7 @@ function useHoraConsultorio(){
 function sumar(d,n){
  const f=new Date(d+'T12:00Z');f.setUTCDate(f.getUTCDate()+n);return f.toISOString().slice(0,10);
 }
-function habil(d){while([0,6].includes(new Date(d+'T12:00Z').getUTCDay()))d=sumar(d,1);return d}
+
 async function api(body,fecha=''){
  const r=await fetch('/api'+(fecha?'?fecha='+fecha:''),body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  const data=await r.json();
@@ -50,7 +52,7 @@ function App(){
    try{await fn()}catch(e){error(e.message)}finally{ocupado(false)}
  }
  const cargar=f=>tarea(async()=>set(await api(null,f)));
- useEffect(()=>{cargar(habil(fechaLocal()))},[]);
+ useEffect(()=>{cargar(fechaLocal())},[]);
  // Refrescar al cambiar el minuto y justo al vencer el próximo plazo.
  useEffect(()=>{
    if(!d?.fecha||busy)return;
@@ -68,7 +70,7 @@ function App(){
  if(!d)return <main><Logo/>{alerta||'Abriendo consultorio…'}</main>;
  if(d.activo===false)return <div className="login"><form onSubmit={e=>{
    e.preventDefault();const clave=e.target.clave.value;
-   tarea(async()=>{await api({accion:d.primera?'crearCuenta':'entrar',clave});set(await api(null,habil(fechaLocal())))})
+   tarea(async()=>{await api({accion:d.primera?'crearCuenta':'entrar',clave});set(await api(null,fechaLocal()))})
  }}>
  <Logo/><small>CONSULTORIO · PILOTO LOCAL</small><h1>{d.primera?'Configura tu acceso':'Bienvenida de nuevo'}</h1>
  <p>{d.primera?'Elige una contraseña exclusiva para esta prueba local. Guárdala para volver a entrar.':'Entra a la agenda del consultorio.'}</p>
@@ -78,7 +80,7 @@ function App(){
  const {fecha}=d,{hoy}=ahora;
  const libres=Object.entries(d.futuros).map(([s,horas])=>[s,horas.filter(h=>esFuturo(fecha,h,ahora))]);
  const hayHorarios=libres.some(([,horas])=>horas.length);
- const haySolicitudes=libres.some(([,horas])=>horas.some(h=>permiteSolicitud(fecha,h,d.reglas.anticipacion)));
+ const haySolicitudes=libres.some(([s,horas])=>horas.some(h=>!d.privados[s].includes(h)&&permiteSolicitud(fecha,h,d.reglas.anticipacion)));
  const lista=d.citas.filter(c=>filtro==='Todas'||c.sede===filtro);
  const pendientes=lista.filter(c=>c.estado==='pendiente'),confirmadas=lista.filter(c=>c.estado==='confirmada');
  const expiradas=d.expiradas.filter(c=>filtro==='Todas'||c.sede===filtro);
@@ -97,10 +99,11 @@ function App(){
  <header><Logo/><div className="acciones"><span className="nota">Piloto local · Datos ficticios</span><button onClick={()=>tarea(async()=>{await api({accion:'salir'});location.reload()})}><LogOut size={17}/>Salir</button></div></header>
  <main>
  <div className="linea"><div><small>TRAUMATOLOGÍA</small><h1>Agenda del consultorio</h1></div>
- <div className="acciones"><button onClick={()=>mostrar('Plazos de solicitud')}><Clock3 size={17}/>Plazos</button><button onClick={()=>mostrar('Bloquear horario')}><CalendarX2 size={17}/>Bloquear horario</button><button disabled={!hayHorarios||busy} onClick={()=>mostrar('Cita directa')}>Cita directa</button><button className="principal" disabled={!haySolicitudes||busy} onClick={()=>mostrar('Nueva solicitud')}><CalendarPlus size={18}/>Nueva solicitud</button></div></div>
+ <div className="acciones"><button onClick={()=>mostrar('Horario semanal')}><CalendarDays size={17}/>Horarios</button><button onClick={()=>mostrar('Fechas especiales')}>Fechas especiales</button><button onClick={()=>mostrar('Plazos de solicitud')}><Clock3 size={17}/>Plazos</button><button onClick={()=>mostrar('Bloquear horario')}><CalendarX2 size={17}/>Bloquear horario</button><button disabled={!hayHorarios||busy} onClick={()=>mostrar('Cita directa')}>Cita directa</button><button className="principal" disabled={!haySolicitudes||busy} onClick={()=>mostrar('Nueva solicitud')}><CalendarPlus size={18}/>Nueva solicitud</button></div></div>
  <div className="linea controles"><div className="acciones"><button aria-label="Día anterior" onClick={()=>cargar(sumar(fecha,-1))}><ChevronLeft size={17}/></button><input type="date" aria-label="Fecha de agenda" value={fecha} onChange={e=>e.target.value&&cargar(e.target.value)}/><button aria-label="Día siguiente" onClick={()=>cargar(sumar(fecha,1))}><ChevronRight size={17}/></button><button onClick={()=>cargar(hoy)}>Hoy</button></div>
  <div className="acciones">{['Todas','Pachuca','Actopan'].map(s=><button key={s} aria-pressed={s===filtro} onClick={()=>filtrar(s)}>{s!=='Todas'&&<i className={s}/ >}{s}</button>)}</div></div>
  {!modal&&alerta}
+ {d.excepciones.filter(e=>e.desde<=fecha&&fecha<=e.hasta).map(e=><p className="aviso" key={e.id}>{detalle(e)}</p>)}
  {d.avisos.length>0&&<section className="avisos" aria-label="Próximos vencimientos">
    <h2>Solicitudes por vencer · Todas las sedes</h2>
    {d.avisos.map(c=><article key={c.id}><strong>{c.paciente} · {folio(c.paciente_id)}</strong>
@@ -120,12 +123,13 @@ function App(){
  <aside><section><small>DISPONIBILIDAD</small><h2 className="fecha">{titulo}</h2><p className="nota">Anticipación mínima de {d.reglas.anticipacion} h para solicitudes. Los turnos marcados con * requieren autorización del consultorio.</p>
  {libres.filter(([s])=>filtro==='Todas'||s===filtro).map(([s,horas])=><div key={s}><h3><i className={s}/>{s}</h3><div className="horas">{horas.length?horas.map(h=>{
    const normal=permiteSolicitud(fecha,h,d.reglas.anticipacion);
-   return <button key={h} onClick={()=>mostrar(normal?'Nueva solicitud':'Cita directa',{sede:s,inicio:h})}>{minutos(h)}{!normal&&' *'}</button>
+   const privado=d.privados[s].includes(h);
+   return <button className={privado?'privado':''} key={h} onClick={()=>mostrar(normal&&!privado?'Nueva solicitud':'Cita directa',{sede:s,inicio:h})}>{minutos(h)}{privado&&' · Privado'}{!normal&&' *'}</button>
  }):'Sin horarios disponibles'}</div></div>)}</section>
  <section><h2>Bloqueos del día</h2>{d.bloques.map(b=><article key={b.id}><div><b>{minutos(b.inicio)} – {minutos(b.fin)}</b><div className="detalle">{b.origen==='externo'?'Evento simulado':'Bloqueo interno'}</div></div><button onClick={()=>ejecutar({accion:'quitar',id:b.id})}>Quitar</button></article>)}
  <p className="nota">Prueba qué ocurre cuando el médico añade un evento en su calendario personal.</p><button onClick={()=>mostrar('Simular evento')}>Simular evento externo</button></section></aside></div>
  </main>
- {modal&&<Formulario {...modal} ahora={ahora} d={d} filtro={filtro} enviar={ejecutar} cerrar={()=>{abrir(null);error('')}} alerta={alerta} busy={busy}/>}</>
+ {modal?.tipo==='Fechas especiales'?<Especiales d={d} filtro={filtro} hoy={hoy} enviar={ejecutar} cerrar={()=>{abrir(null);error('')}} alerta={alerta} busy={busy}/>:modal?.tipo==='Horario semanal'?<Horarios horario={d.horario} inicial={filtro} enviar={ejecutar} cerrar={()=>{abrir(null);error('')}} alerta={alerta} busy={busy}/>:modal&&<Formulario {...modal} ahora={ahora} d={d} filtro={filtro} enviar={ejecutar} cerrar={()=>{abrir(null);error('')}} alerta={alerta} busy={busy}/>}</>
 }
 function Formulario({tipo,cita,ahora,d,filtro,enviar,cerrar,alerta,busy}){
  const recuperar=tipo==='Recuperar solicitud',configurar=tipo==='Plazos de solicitud';
@@ -166,7 +170,7 @@ function Formulario({tipo,cita,ahora,d,filtro,enviar,cerrar,alerta,busy}){
  {(mover||recuperar)&&<label>Nueva fecha<input type="date" required min={ahora.hoy} value={fecha} onChange={e=>{cambiar(e.target.value);seleccionar('')}}/></label>}
  {(crear||directa)&&<Paciente api={api} hoy={ahora.hoy}/>}
  {seleccion&&<><label>Consultorio<select value={sede} onChange={e=>{elegir(e.target.value);seleccionar('')}}><option>Pachuca</option><option>Actopan</option></select></label>
- <label>Hora disponible<select name="turno" value={elegido?turno:''} required onChange={e=>seleccionar(e.target.value)}><option value="">{opciones.fecha!==fecha?'Consultando…':horas.length?'Selecciona una hora':'Sin horarios disponibles'}</option>{horas.map(h=><option key={h} value={h}>{minutos(h)}</option>)}</select></label></>}
+ <label>Hora disponible<select name="turno" value={elegido?turno:''} required onChange={e=>seleccionar(e.target.value)}><option value="">{opciones.fecha!==fecha?'Consultando…':horas.length?'Selecciona una hora':'Sin horarios disponibles'}</option>{horas.map(h=><option key={h} value={h}>{minutos(h)}{opciones.privados[sede].includes(h)&&' · Privado'}</option>)}</select></label></>}
  {directa&&<p>La cita se guardará confirmada.</p>}
  {excepcion&&<div className="aviso" key={fecha+sede+turno+d.reglas.anticipacion}>
  <label className="aceptacion"><input name="excepcion" type="checkbox" required/>Autorizo una excepción al mínimo de {d.reglas.anticipacion} h para este turno.</label>
