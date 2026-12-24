@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {CalendarDays,Clock3,CalendarPlus,ShieldCheck,LogOut,LockKeyhole,CheckCheck,CalendarX2,ChevronLeft,ChevronRight,X,TriangleAlert,HeartPulse,Inbox} from 'lucide-react';
 import '@fontsource-variable/manrope';
 import './style.css';
+import {Paciente,folio} from './Paciente.jsx';
 import {horaConsultorio,esFuturo,permiteSolicitud} from '../shared/horario.mts';
 
 const minutos=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':');
@@ -91,7 +92,7 @@ function App(){
  <button className="cancelar" onClick={()=>mostrar(c.estado==='pendiente'?'Rechazar':'Cancelar cita',c)}>{c.estado==='pendiente'?'Rechazar':'Cancelar'}</button></div>;
  function fila(c){return <article key={c.id} className={c.conflicto?'cruce':''}><div className="identidad">
  <b className={'avatar '+c.sede}>{c.paciente.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()}</b>
- <div><strong>{c.paciente}</strong><div className="detalle">{minutos(c.inicio)} · {c.sede}{c.conflicto&&' · Conflicto'}</div>{c.vence&&<Plazo vence={c.vence}/>}</div></div>{acciones(c)}</article>}
+ <div><strong>{c.paciente} · {folio(c.paciente_id)}</strong><div className="detalle">{minutos(c.inicio)} · {c.sede}{c.conflicto&&' · Conflicto'}</div>{c.vence&&<Plazo vence={c.vence}/>}</div></div>{acciones(c)}</article>}
  return <>
  <header><Logo/><div className="acciones"><span className="nota">Piloto local · Datos ficticios</span><button onClick={()=>tarea(async()=>{await api({accion:'salir'});location.reload()})}><LogOut size={17}/>Salir</button></div></header>
  <main>
@@ -102,17 +103,17 @@ function App(){
  {!modal&&alerta}
  {d.avisos.length>0&&<section className="avisos" aria-label="Próximos vencimientos">
    <h2>Solicitudes por vencer · Todas las sedes</h2>
-   {d.avisos.map(c=><article key={c.id}><strong>{c.paciente}</strong>
+   {d.avisos.map(c=><article key={c.id}><strong>{c.paciente} · {folio(c.paciente_id)}</strong>
      <span>{c.fecha.split('-').reverse().join('/')} · {minutos(c.inicio)}</span><Plazo vence={c.vence}/>
      <button onClick={()=>{filtrar('Todas');cargar(c.fecha)}}>Ver día</button></article>)}
  </section>}
- {conflictos.length>0&&<div className="aviso" role="alert"><TriangleAlert size={18}/> <b>Conflicto de horario</b> · {conflictos.map(c=>c.paciente+' ('+minutos(c.inicio)+', '+c.sede+')').join(', ')}. La cita se conserva. Puedes moverla, cancelarla o retirar el evento simulado. <button onClick={()=>filtrar('Todas')}>Ver todas</button></div>}
+ {conflictos.length>0&&<div className="aviso" role="alert"><TriangleAlert size={18}/> <b>Conflicto de horario</b> · {conflictos.map(c=>c.paciente+' · '+folio(c.paciente_id)+' ('+minutos(c.inicio)+', '+c.sede+')').join(', ')}. La cita se conserva. Puedes moverla, cancelarla o retirar el evento simulado. <button onClick={()=>filtrar('Todas')}>Ver todas</button></div>}
  <div className="stats">{[[Clock3,'Por aprobar',pendientes.length],[CheckCheck,'Confirmadas',confirmadas.length],[CalendarDays,'Horarios libres',libres.filter(([s])=>filtro==='Todas'||s===filtro).flatMap(([,h])=>h).length]].map(([Icon,label,n])=><div key={label}><Icon/><span>{label}</span><b>{n}</b></div>)}</div>
  <div className="grid"><div>
  <section><h2>Solicitudes pendientes</h2>{pendientes.map(fila)}{!pendientes.length&&<div className="vacio"><Inbox/>Sin solicitudes pendientes</div>}</section>
  <section><h2>Citas confirmadas</h2>{confirmadas.map(fila)}{!confirmadas.length&&<p>Las citas aprobadas aparecerán aquí.</p>}</section>
  {expiradas.length>0&&<section className="historial"><h2>Solicitudes expiradas</h2>
- {expiradas.map(c=><article key={c.id}><div><strong>{c.paciente}</strong>
+ {expiradas.map(c=><article key={c.id}><div><strong>{c.paciente} · {folio(c.paciente_id)}</strong>
  <div className="detalle">{minutos(c.inicio)} · {c.sede} · Expiró el {new Date(c.vence).toLocaleString('es-MX',{timeZone:'America/Mexico_City',dateStyle:'short',timeStyle:'short'})}</div></div>
  {c.recuperada?<span className="nota">Recuperada</span>:<button onClick={()=>mostrar('Recuperar solicitud',c)}>Recuperar</button>}</article>)}
  </section>}</div>
@@ -149,19 +150,21 @@ function Formulario({tipo,cita,ahora,d,filtro,enviar,cerrar,alerta,busy}){
   const num=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
   if(configurar)enviar({accion:'configurar',plazo:Number(p.plazo),anticipacion:Number(p.anticipacion)});
   else if(seleccion&&elegido)enviar({accion:recuperar?'recuperar':mover?'mover':directa?'directa':'crear',
-    id:cita?.id,sede,inicio:Number(turno),paciente:p.paciente,destino:fecha,consentimiento:p.consentimiento==='on',
+    id:cita?.id,sede,inicio:Number(turno),paciente:p.paciente,destino:fecha,
+    pacienteId:p.pacienteId?Number(p.pacienteId):undefined,nacimiento:p.nacimiento,telefono:p.telefono,correo:p.correo,
+    autorizado:p.autorizado==='on',homonimo:p.homonimo==='on',consentimiento:p.consentimiento==='on',
     excepcion:p.excepcion==='on',confirmarAhora:p.confirmarAhora==='on'});
   else if(bloqueo)enviar({accion:tipo==='Simular evento'?'externo':'bloquear',inicio:num(p.inicio),fin:num(p.fin)});
   else if(!seleccion)enviar({accion:'cancelar',id:cita.id});
  }
  return <div className="fondo"><form role="dialog" aria-label={tipo} onSubmit={submit}><div className="linea"><h2>{tipo}</h2><button type="button" aria-label="Cerrar" onClick={cerrar}><X size={18}/></button></div>
- {cita?.paciente&&<p>{cita.paciente} · {cita.sede} · {minutos(cita.inicio)}</p>}
+ {cita?.paciente&&<p>{cita.paciente} · {folio(cita.paciente_id)} · {cita.sede} · {minutos(cita.inicio)}</p>}
  {configurar&&<>
  <label>Plazo para aprobar (horas)<input type="number" name="plazo" min="1" max="168" required defaultValue={d.reglas.plazo}/></label>
  <label>Anticipación mínima (horas)<input type="number" name="anticipacion" min="1" max="168" required defaultValue={d.reglas.anticipacion}/></label>
  <p>El plazo se aplica a solicitudes nuevas. Cada solicitud vence como máximo 30 minutos antes de la consulta.</p></>}
  {(mover||recuperar)&&<label>Nueva fecha<input type="date" required min={ahora.hoy} value={fecha} onChange={e=>{cambiar(e.target.value);seleccionar('')}}/></label>}
- {(crear||directa)&&<label>Paciente ficticio<input name="paciente" autoFocus required minLength={2} maxLength={80} placeholder="Nombre y apellido"/></label>}
+ {(crear||directa)&&<Paciente api={api} hoy={ahora.hoy}/>}
  {seleccion&&<><label>Consultorio<select value={sede} onChange={e=>{elegir(e.target.value);seleccionar('')}}><option>Pachuca</option><option>Actopan</option></select></label>
  <label>Hora disponible<select name="turno" value={elegido?turno:''} required onChange={e=>seleccionar(e.target.value)}><option value="">{opciones.fecha!==fecha?'Consultando…':horas.length?'Selecciona una hora':'Sin horarios disponibles'}</option>{horas.map(h=><option key={h} value={h}>{minutos(h)}</option>)}</select></label></>}
  {directa&&<p>La cita se guardará confirmada.</p>}
