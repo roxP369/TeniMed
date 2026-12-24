@@ -58,3 +58,8 @@ form .principal{display:flex}
 .aceptacion{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
 .aceptacion input{width:18px;height:18px;flex:none;margin:2px 0}
 button:disabled{cursor:not-allowed;opacity:.55}
+.ficha,.coincidencias{display:grid;gap:8px;margin-top:12px;overflow-wrap:anywhere}
+.coincidencias{max-height:175px;overflow:auto}
+.coincidencias button{text-align:left;justify-content:flex-start;background:#f2faf6}
+.pacientes .nota{margin-top:6px;font-size:13px}
+.pacientes .aceptacion{background:#fff5db;padding:10px;border-radius:12px}

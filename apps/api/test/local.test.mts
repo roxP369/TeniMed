@@ -19,7 +19,7 @@ test('Migra la agenda anterior y conserva los cambios al reiniciar',async t=>{
  try{
   assert.equal(readFileSync(pid,'utf8'),'bloqueo anterior');
   assert.equal((await base.db.query('SELECT id FROM personal')).rows.length,1);
-  await base.transaccion(cx=>cx.query("INSERT INTO turnos(fecha,sede,inicio,paciente,estado) VALUES ('2099-01-02','Pachuca',540,'Prueba','pendiente')"));
+  await base.transaccion(cx=>cx.query("WITH ficha AS (INSERT INTO pacientes(nombre) VALUES ('Prueba') RETURNING id) INSERT INTO turnos(fecha,sede,inicio,paciente,estado,paciente_id) SELECT '2099-01-02','Pachuca',540,'Prueba','pendiente',id FROM ficha"));
   await assert.rejects(base.transaccion(async cx=>{
    await cx.query('DELETE FROM turnos');
    throw Error('cancelar');

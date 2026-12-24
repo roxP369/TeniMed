@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import {buscarPacientes} from './src/agenda/application/pacientes.mts';
 import {NestFactory} from '@nestjs/core';
 import {Controller,Module,Get,Post,Req,Res} from '@nestjs/common';
 import {randomBytes,timingSafeEqual,argon2} from 'node:crypto';
@@ -54,6 +55,7 @@ class AgendaController{
       return res.json({ok:true});
     }
     if(!activo)return error('Inicia sesión de nuevo',401);
+    if(p.accion==='buscarPacientes')return res.json(await buscarPacientes(base.db,p.texto));
     return res.json(await base.transaccion(cx=>modificar(cx,p)));
   }catch(e){
     if(e instanceof Regla)return error(e.message,409);

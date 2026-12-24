@@ -2,10 +2,9 @@ import {consultarDisponibilidad} from './consultar-disponibilidad.mts';
 import type {Conexion} from '../../../database.mts';
 import {horaConsultorio,esFuturo,permiteSolicitud} from '../../../../shared/horario.mts';
 
-export class Regla extends Error {}
-export function exigir(ok:unknown,mensaje:string){
-  if(!ok) throw new Regla(mensaje);
-}
+import {identificar} from './pacientes.mts';
+import {exigir} from './regla.mts';
+export {Regla} from './regla.mts';
 export function hoyMX(){return horaConsultorio().hoy}
 function semana(fecha:string){
   const d=new Date(fecha+'T12:00:00Z');
@@ -19,7 +18,7 @@ export async function dia(db:Conexion,fecha:string,omitir?:number,reloj=relojRea
   const n=semana(fecha);
   const reglas=(await db.query('SELECT plazo,anticipacion FROM reglas_agenda WHERE id=1')).rows[0];
   const turnos=(await db.query(`
-    SELECT t.id,t.sede,t.paciente,t.inicio,t.estado,t.vence,r.id AS recuperada
+    SELECT t.id,t.sede,t.paciente,t.paciente_id,t.inicio,t.estado,t.vence,r.id AS recuperada
     FROM agenda_turnos t LEFT JOIN turnos r ON r.origen_id=t.id
     WHERE t.fecha=$1 AND t.estado IN ('pendiente','confirmada','expirada')
     ORDER BY t.inicio,t.id`,[fecha])).rows.filter(c=>c.id!==omitir);
@@ -47,7 +46,7 @@ export async function dia(db:Conexion,fecha:string,omitir?:number,reloj=relojRea
   }
   for(const c of citas)c.conflicto=externos.some(b=>cruza(c.inicio,b));
   const avisos=(await db.query(`
-    SELECT id,fecha,inicio,paciente,vence FROM agenda_turnos
+    SELECT id,fecha,inicio,paciente,paciente_id,vence FROM agenda_turnos
     WHERE estado='pendiente' AND vence>$1 AND vence<=$2 ORDER BY vence,id`,
     [instante,new Date(+instante+7200000)])).rows;
   return {fecha,citas,expiradas,bloques,libres,futuros,reglas,avisos,hoy:ahora.hoy};
@@ -106,14 +105,13 @@ export async function modificar(db:Conexion,p:any,reloj=relojReal){
         [sede,inicio,destino,inmediata?'confirmada':cita.estado,id]);
       return consultar(destino);
     }
-    const nombre=recuperar?vencida.paciente:typeof p.paciente==='string'?p.paciente.trim().replace(/\s+/g,' '):'';
-    exigir(nombre.length>=2&&nombre.length<=80,'Revisa el nombre');
-    const existe=await db.query("SELECT id FROM turnos WHERE lower(paciente)=lower($1) AND estado IN ('pendiente','confirmada')",[nombre]);
+    const ficha=await identificar(db,recuperar?{pacienteId:vencida.paciente_id}:p,actual.hoy);
+    const existe=await db.query("SELECT id FROM turnos WHERE paciente_id=$1 AND estado IN ('pendiente','confirmada')",[ficha.id]);
     exigir(!existe.rows.length,'Este paciente ya tiene una cita activa');
     const creado=reloj();
     validar(creado);
-    await db.query(`INSERT INTO turnos(fecha,sede,inicio,paciente,estado,creado,plazo,origen_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,[destino,sede,inicio,nombre,accion==='crear'?'pendiente':'confirmada',creado,vista.reglas.plazo,recuperar?id:null]);
+    await db.query(`INSERT INTO turnos(fecha,sede,inicio,paciente,estado,creado,plazo,origen_id,paciente_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[destino,sede,inicio,ficha.nombre,accion==='crear'?'pendiente':'confirmada',creado,vista.reglas.plazo,recuperar?id:null,ficha.id]);
     return consultar(destino);
   }else{
     vigente();

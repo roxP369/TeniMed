@@ -8,9 +8,10 @@ delete process.env.TENIMED_DATABASE_URL;
 process.env.TENIMED_DATA=mkdtempSync(join(tmpdir(),'tenimed-test-'));
 const {conectarLocal}=await import('../api/local.mts');
 const datos=await conectarLocal(process.env.TENIMED_DATA);
-await datos.transaccion(cx=>cx.query(`INSERT INTO turnos(fecha,sede,inicio,paciente,estado,creado)
- VALUES ('2099-01-02','Pachuca',480,'Paciente anterior','pendiente',now()-interval '25 hours'),
- ('2099-01-05','Pachuca',480,'Paciente próximo','pendiente',now()-interval '23 hours 40 minutes')`));
+await datos.transaccion(cx=>cx.query(`WITH fichas AS (INSERT INTO pacientes(nombre) VALUES ('Paciente anterior'),('Paciente próximo') RETURNING id,nombre)
+ INSERT INTO turnos(fecha,sede,inicio,paciente,estado,creado,paciente_id)
+ VALUES ('2099-01-02','Pachuca',480,'Paciente anterior','pendiente',now()-interval '25 hours',(SELECT id FROM fichas WHERE nombre='Paciente anterior')),
+ ('2099-01-05','Pachuca',480,'Paciente próximo','pendiente',now()-interval '23 hours 40 minutes',(SELECT id FROM fichas WHERE nombre='Paciente próximo'))`));
 await datos.cerrar();
 await import('../api/server.mts');
 let navegador;
@@ -36,6 +37,8 @@ try {
  await page.getByRole('dialog').waitFor({state:'hidden'});
  await click('09:00');
  await page.getByLabel('Paciente ficticio').fill('Luis Pérez');
+ await page.getByLabel('Fecha de nacimiento').fill('1990-03-10');
+ await page.getByLabel('WhatsApp (opcional)').fill('7710000000');
  await click('Guardar solicitud');
  await page.locator('.vigente').filter({hasText:'6 h'}).waitFor();
  await click('Aprobar');
@@ -67,6 +70,9 @@ try {
  await page.getByRole('dialog').waitFor({state:'hidden'});
  await click('09:30');
  await page.getByLabel('Paciente ficticio').fill('Adelanto de prueba');
+ await page.getByLabel('Fecha de nacimiento').fill('1991-03-10');
+ await page.getByLabel('WhatsApp (opcional)').fill('7710000000');
+ await page.locator('input[name=autorizado]').check();
  await click('Guardar solicitud');
  await page.locator('article').filter({hasText:'Adelanto de prueba'}).getByText('Mover').click();
  await page.getByLabel('Nueva fecha').fill(fecha);
@@ -79,10 +85,38 @@ try {
  await page.locator('article').filter({hasText:'Adelanto de prueba'}).getByText('Aprobar').waitFor();
  await click('14:00 *');
  await page.getByLabel('Paciente ficticio').fill('Directa de prueba');
+ await page.getByLabel('Fecha de nacimiento').fill('1992-03-10');
+ await page.getByLabel('WhatsApp (opcional)').fill('7710000000');
+ await page.locator('input[name=autorizado]').check();
  await click('Confirmar cita');
  await page.locator('input[name=excepcion]').check();
  await click('Confirmar cita');
  await page.locator('article').filter({hasText:'Directa de prueba'}).getByText('Cancelar',{exact:true}).waitFor();
+ await click('Cita directa');
+ await page.getByLabel('Paciente ficticio').fill('7710000000');
+ await page.locator('.coincidencias button').filter({hasText:'Principal'}).waitFor();
+ await page.locator('.coincidencias button').filter({hasText:'Directa de prueba'}).click();
+ await page.locator('.ficha').filter({hasText:'Secundario'}).waitFor();
+ if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Desbordamiento de ficha');
+ // La cita activa impide duplicados aunque se haya elegido la ficha por teléfono.
+ const ficha=await page.locator('.ficha strong').innerText();
+ await page.locator('[role=dialog] select').first().selectOption('Actopan');
+ await page.locator('select[name=turno]').selectOption('870');
+ await page.locator('input[name=excepcion]').check();
+ await click('Confirmar cita');
+ await page.getByText('Este paciente ya tiene una cita activa',{exact:true}).waitFor();
+ await click('Cerrar');
+ const fila=page.locator('article').filter({hasText:ficha});
+ await fila.getByText('Cancelar',{exact:true}).click();
+ await click('Confirmar');
+ await fila.waitFor({state:'hidden'});
+ // Reutilizar el mismo folio desde una búsqueda por nombre.
+ await click('14:30 *');
+ await page.getByLabel('Paciente ficticio').fill('Directa de prueba');
+ await page.locator('.coincidencias button').filter({hasText:ficha}).click();
+ await page.locator('input[name=excepcion]').check();
+ await click('Confirmar cita');
+ await fila.getByText('14:30 · Actopan',{exact:true}).waitFor();
  console.log('OK Chrome');
  process.exitCode=0;
 } catch(e){console.error(e.message);process.exitCode=1}

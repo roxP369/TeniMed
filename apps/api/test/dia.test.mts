@@ -9,7 +9,7 @@ test('Dos sedes y conflicto posterior a una confirmación',async t=>{
  const fecha='2099-01-02'; // viernes
  await base.db.query("INSERT INTO personal VALUES (1,'test','test')");
  const ejecutar=(accion:string,extra={})=>base.transaccion(cx=>modificar(cx,{fecha,accion,...extra}));
- const registro={inicio:540,sede:'Pachuca',paciente:'Luis Pérez'};
+ const registro={inicio:540,sede:'Pachuca',paciente:'Luis Pérez',nacimiento:'1990-01-01'};
  const estado=await ejecutar('crear',registro);
  const id=estado.citas[0].id;
  await assert.rejects(ejecutar('crear',{...registro,paciente:'Otra persona'}),/ocupado/);
@@ -37,7 +37,7 @@ test('Una cita persiste al cerrar y volver a abrir PostgreSQL integrado',async()
  const uno=await conectar(path);
  await uno.db.query("INSERT INTO personal VALUES (1,'test','test')");
  const fecha='2099-01-02';
- await uno.transaccion(cx=>modificar(cx,{fecha,accion:'crear',sede:'Pachuca',paciente:'Prueba',inicio:540}));
+ await uno.transaccion(cx=>modificar(cx,{fecha,accion:'crear',sede:'Pachuca',paciente:'Prueba',nacimiento:'1990-01-01',inicio:540}));
  await uno.cerrar();
  const dos=await conectar(path);
  try{assert.equal((await dia(dos.db,fecha)).citas[0].paciente,'Prueba')}finally{await dos.cerrar()}
@@ -63,7 +63,7 @@ async function piloto(t:import('node:test').TestContext){
   consultar:(f=fecha)=>dia(base.db,f,undefined,reloj),
   ejecutar:(accion:string,extra={})=>base.transaccion(cx=>modificar(cx,{fecha,accion,...extra},reloj))};
 }
-const registro={sede:'Pachuca',inicio:540,paciente:'Prueba'};
+const registro={sede:'Pachuca',inicio:540,paciente:'Prueba',nacimiento:'1990-01-01'};
 
 test('Admite dos horas exactas de anticipación y expira 30 minutos antes',async t=>{
  const {fecha,avanzar,consultar,ejecutar}=await piloto(t);
@@ -120,12 +120,12 @@ test('El plazo libera paciente y turno, respeta bloqueos y exige nuevo consentim
 test('Una pendiente vencida otro día no impide reservar y mover no reinicia el plazo',async t=>{
  const {ejecutar,avanzar}=await piloto(t);
  const fecha='2026-12-25';
- const {id,vence}=(await ejecutar('crear',{...registro,fecha})).citas[0];
+ const {id,vence,paciente_id}=(await ejecutar('crear',{...registro,fecha})).citas[0];
  avanzar('2026-12-21T09:00:00');
  const movida=await ejecutar('mover',{fecha,id,destino:fecha,sede:'Actopan',inicio:810});
  assert.deepEqual(movida.citas[0].vence,vence);
  avanzar('2026-12-22T07:00:00');
- const nueva=await ejecutar('crear',{...registro,fecha:'2026-12-23'});
+ const nueva=await ejecutar('crear',{...registro,pacienteId:paciente_id,fecha:'2026-12-23'});
  assert.equal(nueva.citas.length,1);
 });
 
@@ -146,10 +146,10 @@ test('Una confirmada no expira y solo se mueve a turnos futuros',async t=>{
 test('Recuperar el horario original exige que continúe libre y no haya otra cita activa',async t=>{
  const {ejecutar,avanzar}=await piloto(t);
  const fecha='2026-12-25';
- const {id}=(await ejecutar('crear',{...registro,fecha})).citas[0];
+ const {id,paciente_id}=(await ejecutar('crear',{...registro,fecha})).citas[0];
  avanzar('2026-12-22T08:00:00');
  const datos={...registro,fecha,id,destino:fecha,consentimiento:true};
- const otra=await ejecutar('crear',{...registro,fecha,inicio:570});
+ const otra=await ejecutar('crear',{...registro,pacienteId:paciente_id,fecha,inicio:570});
  await assert.rejects(ejecutar('recuperar',datos),/activa/);
  await ejecutar('cancelar',{id:otra.citas[0].id,fecha});
  const resultado=await ejecutar('recuperar',datos);
@@ -196,4 +196,60 @@ test('La recuperación cercana exige consentimiento y autorización de la excepc
  await assert.rejects(ejecutar('recuperar',datos),/excepción/);
  const cambio=await ejecutar('recuperar',{...datos,excepcion:true});
  assert.equal(cambio.citas[0].estado,'confirmada');
+});
+
+test('Homónimos con teléfono compartido tienen folios distintos y una cita activa por folio',async t=>{
+ const base=await conectar('memory://');
+ t.after(()=>base.cerrar());
+ await base.db.query("INSERT INTO personal VALUES (1,'test','test')");
+ const {buscarPacientes}=await import('../src/agenda/application/pacientes.mts');
+ const alta=(extra={})=>base.transaccion(cx=>modificar(cx,{...registro,accion:'crear',fecha:'2099-01-02',telefono:'+52 771 000 0000',...extra}));
+ await assert.rejects(alta({nacimiento:'2025-02-29'}),/nacimiento/);
+ await assert.rejects(alta({nacimiento:'2999-01-01'}),/nacimiento/);
+ await assert.rejects(alta({paciente:'7710000000'}),/nombre completo/);
+ const principal=(await alta()).citas[0].paciente_id;
+ await assert.rejects(alta({inicio:570,pacienteId:principal,paciente:'Otro'}),/activa/);
+ await assert.rejects(alta({inicio:570}),/similar/);
+ await assert.rejects(alta({inicio:570,homonimo:true}),/autorización/);
+ const vista=await alta({inicio:570,telefono:'7710000000',homonimo:true,autorizado:true});
+ assert.notEqual(vista.citas[1].paciente_id,principal);
+ const grupo=await buscarPacientes(base.db,'7710000000');
+ assert.deepEqual(grupo.map(p=>p.principal),[true,false]);
+ assert.equal((await buscarPacientes(base.db,'P-'+principal))[0].id,principal);
+ assert.equal((await buscarPacientes(base.db,'PRUEBA')).length,2);
+});
+
+test('Dos pacientes con el mismo nombre y fechas de nacimiento distintas conservan citas independientes',async t=>{
+ const {ejecutar,consultar}=await piloto(t);
+ const primero=(await ejecutar('crear',registro)).citas[0];
+ const segunda=await ejecutar('crear',{...registro,nacimiento:'1995-05-10',inicio:570});
+ const otro=segunda.citas[1];
+ assert.equal(primero.paciente,otro.paciente);
+ assert.notEqual(primero.paciente_id,otro.paciente_id);
+ await ejecutar('cancelar',{id:primero.id});
+ await ejecutar('crear',{pacienteId:primero.paciente_id,sede:'Actopan',inicio:810});
+ const diaActual=await consultar();
+ assert.deepEqual(diaActual.citas.map(c=>c.paciente_id),[otro.paciente_id,primero.paciente_id]);
+});
+
+test('Migración de nombres anteriores sin mezclar homónimos ni separar recuperaciones',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const {readFileSync}=await import('node:fs');
+ const db=new PGlite('memory://');
+ t.after(()=>db.close());
+ const sql=readFileSync(new URL('../schema.sql',import.meta.url),'utf8');
+ await db.exec(sql.split('CREATE TABLE IF NOT EXISTS pacientes')[0]);
+ await db.exec(`CREATE UNIQUE INDEX paciente_activo ON turnos(lower(paciente)) WHERE estado IN ('pendiente','confirmada');
+ CREATE VIEW agenda_turnos AS SELECT t.*, NULL::timestamptz AS vence FROM turnos t;
+ INSERT INTO turnos(fecha,inicio,paciente,sede,estado,origen_id) VALUES
+ ('2026-12-21',480,'Ana','Pachuca','expirada',null),
+ ('2026-12-21',510,'Ana','Pachuca','confirmada',1),
+ ('2026-12-21',540,'Ana','Pachuca','cancelada',null);`);
+ await db.exec(sql);
+ await db.exec(sql);
+ const {rows}=await db.query('SELECT paciente_id FROM turnos ORDER BY id');
+ assert.equal(rows.length,3);
+ assert.equal(rows[0].paciente_id,rows[1].paciente_id);
+ assert.notEqual(rows[0].paciente_id,rows[2].paciente_id);
+ assert.equal((await db.query('SELECT id FROM pacientes')).rows.length,2);
 });

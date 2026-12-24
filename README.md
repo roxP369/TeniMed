@@ -69,7 +69,16 @@ La regla que calcula los horarios libres se puede probar sin levantar el servido
 
 ## Alcance del piloto
 
-Hay una cuenta local y dos sedes con horarios de prueba. Se usa el nombre para detectar solicitudes duplicadas, por lo que dos homónimos pueden interferir.
+Hay una cuenta local y dos sedes con horarios de prueba. Usa exclusivamente datos ficticios.
+
+### Identificación de pacientes
+
+En **Nueva solicitud** o **Cita directa**, busca por nombre, folio (por ejemplo, P-00001) o teléfono mexicano completo. Selecciona la ficha si ya existe. Para crear una, escribe el nombre y la fecha de nacimiento. El teléfono de WhatsApp y el correo son opcionales. La ficha se guarda junto con la cita.
+
+- Cada folio admite una sola cita activa entre ambas sedes. Las coincidencias de nombre y nacimiento requieren revisar si se trata de otra persona.
+- El primer perfil asociado al teléfono queda como principal. Para añadir un secundario, el consultorio debe verificar la autorización. No se pide parentesco. El perfil principal no obtiene acceso a los demás perfiles.
+- El piloto registra el teléfono manualmente. No hay cuentas de pacientes, mensajes automáticos ni expedientes clínicos.
+- La primera apertura asigna folios independientes a los turnos anteriores, salvo las recuperaciones vinculadas al original. Puede haber varios folios antiguos para la misma persona. No se fusionan automáticamente.
 
 ### Plazos y recuperación
 
