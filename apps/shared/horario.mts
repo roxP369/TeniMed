@@ -14,3 +14,9 @@ export function horaConsultorio(instante = new Date()) {
 export function esFuturo(fecha: string, inicio: number, ahora: ReturnType<typeof horaConsultorio>) {
   return fecha > ahora.hoy || (fecha === ahora.hoy && inicio > ahora.minuto);
 }
+
+export function permiteSolicitud(fecha:string, inicio:number, anticipacion:number, instante=new Date()){
+  const limite=horaConsultorio(new Date(+instante+anticipacion*3600000));
+  return esFuturo(fecha,inicio,limite) ||
+    (fecha===limite.hoy && inicio===limite.minuto && +instante%60000===0);
+}

@@ -2,7 +2,7 @@
 
 **Agenda de traumatología para un médico que atiende en Pachuca y Actopan, Hidalgo.**
 
-TeniMed reúne las solicitudes de ambas sedes en una sola agenda. Cada solicitud aparta un horario de 30 minutos y queda pendiente hasta que el médico la aprueba o la rechaza. El médico puede mover una cita a otra sede sin perder su estado de aprobación.
+TeniMed reúne las solicitudes de ambas sedes en una sola agenda. Cada solicitud aparta un horario de 30 minutos hasta su aprobación, rechazo o vencimiento. El médico puede mover una cita a otra sede sin perder su estado de aprobación.
 
 **Piloto local 0.3.1** · React · Vite · TypeScript · NestJS · PostgreSQL con PGlite
 
@@ -64,16 +64,25 @@ La regla que calcula los horarios libres se puede probar sin levantar el servido
 
 | Comando | Qué comprueba |
 | --- | --- |
-| `npm test` | Disponibilidad, conflictos, cancelaciones, duplicados, migración y persistencia. |
-| `node apps/web/prueba.mjs` | Recorre en Chrome la aprobación, el conflicto y el cambio de sede con una base temporal. Requiere Chrome instalado y la interfaz compilada. |
+| `npm test` | Disponibilidad, conflictos, cancelaciones, duplicados, vencimientos, recuperación, migración y persistencia. |
+| `node apps/web/prueba.mjs` | Recorre en Chrome los plazos, la aprobación, el conflicto, el cambio de sede y la recuperación con una base temporal. Requiere Chrome instalado y la interfaz compilada. |
 
 ## Alcance del piloto
 
 Hay una cuenta local y dos sedes con horarios de prueba. Se usa el nombre para detectar solicitudes duplicadas, por lo que dos homónimos pueden interferir.
 
-La agenda usa la hora de Hidalgo (`America/Mexico_City`). A las 09:00 deja de ofrecer el turno de las 09:00. El servidor comprueba la hora al crear, reprogramar y aprobar. Las solicitudes pasadas siguen visibles para reprogramarlas o rechazarlas. Las citas confirmadas siguen activas hasta su cancelación.
+### Plazos y recuperación
 
-Google Calendar se simula. La sincronización real, WhatsApp, las notificaciones, la expiración de solicitudes, los permisos por usuario y la recuperación de acceso quedan pendientes. El piloto no está preparado para operar con pacientes reales.
+La agenda usa la hora de Hidalgo (`America/Mexico_City`). En **Plazos** se configuran las dos sedes juntas. El plazo de aprobación predeterminado es de 24 horas y la anticipación mínima es de 2 horas. Ambos admiten de 1 a 168 horas enteras.
+
+- Cada solicitud vence al cumplirse su plazo o 30 minutos antes de la consulta, lo que ocurra primero. El plazo se cuenta desde la creación. Mover una pendiente conserva ese origen y recalcula el límite según la nueva consulta. Las solicitudes de versiones anteriores reciben el plazo de 24 horas desde su creación original.
+- **Nueva solicitud** siempre respeta la anticipación mínima. El personal puede reservar un turno futuro libre con **Cita directa** (queda confirmada), **Mover** o **Recuperar**. Si falta menos del mínimo, hay que autorizar una excepción para ese turno. Los horarios marcados con un asterisco abren el registro directo. Se mantienen los bloqueos, los conflictos y la jornada de cada sede.
+- Al mover una pendiente se conserva su estado. Si faltan 30 minutos o menos, vencería de inmediato. En ese caso el personal debe confirmar que el paciente aceptó y la cita se guarda confirmada. Las confirmadas nunca expiran. El piloto usa una sola cuenta de consultorio y aún no distingue al médico de sus asistentes.
+- Al quedar dos horas aparece un aviso amarillo, y al quedar 30 minutos se vuelve rojo. Los avisos incluyen otras fechas y ambas sedes. La agenda consulta los vencimientos al abrirse, al volver a la pestaña y cada minuto.
+- Una solicitud vencida deja de reservar el turno y de impedir otra solicitud del paciente. El historial queda en el día original. La consulta calcula los vencimientos incluso después de un reinicio y la siguiente operación de escritura los registra en la base dentro de la transacción.
+- En **Recuperar** se puede elegir otra fecha, sede u hora si el horario anterior ya no está disponible. El consultorio debe verificar con el paciente y marcar su conformidad. Se crea una cita confirmada vinculada a la solicitud original, que solo se puede recuperar una vez.
+
+Google Calendar se simula. La sincronización real, WhatsApp, las notificaciones externas, los permisos por usuario y la recuperación de acceso quedan pendientes. El piloto no está preparado para operar con pacientes reales.
 
 <details>
 <summary>Almacenamiento y actualización desde la versión 0.3</summary>

@@ -48,3 +48,13 @@ form input,form select,form .principal{display:block;margin-top:6px;width:100%;f
 form .principal{display:flex}
 .fondo{position:fixed;inset:0;background:#103b3066;overflow:auto;backdrop-filter:blur(4px)}
 @media(max-width:930px){.grid{grid-template-columns:1fr}.stats div{display:flex;flex-direction:column;gap:3px;padding:14px 5px;font-size:12px;text-align:center}.stats{gap:8px}.stats b{font-size:24px}section{padding:16px}.acciones{gap:5px}.acciones button{padding:9px}.nota{font-size:12px}header .nota{display:none}main{margin:22px auto}.controles input{max-width:150px;padding:6px}form{padding:20px}}
+.plazo{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;font-size:13px;font-weight:650;margin-top:5px}
+.vigente{background:#def7ea;color:#14563f}
+.pronto{background:#fff1bd;color:#754905}
+.urgente{background:#ffe3e1;color:#9c2520}
+.avisos{border-left:4px solid #d5a224;margin:16px 0}
+.avisos article{padding:8px 0}
+.historial{background:#f3f5f5;color:#495957}
+.aceptacion{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+.aceptacion input{width:18px;height:18px;flex:none;margin:2px 0}
+button:disabled{cursor:not-allowed;opacity:.55}

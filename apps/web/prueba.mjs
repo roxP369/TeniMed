@@ -6,6 +6,12 @@ import {join} from 'node:path';
 process.env.PORT='4359';
 delete process.env.TENIMED_DATABASE_URL;
 process.env.TENIMED_DATA=mkdtempSync(join(tmpdir(),'tenimed-test-'));
+const {conectarLocal}=await import('../api/local.mts');
+const datos=await conectarLocal(process.env.TENIMED_DATA);
+await datos.transaccion(cx=>cx.query(`INSERT INTO turnos(fecha,sede,inicio,paciente,estado,creado)
+ VALUES ('2099-01-02','Pachuca',480,'Paciente anterior','pendiente',now()-interval '25 hours'),
+ ('2099-01-05','Pachuca',480,'Paciente próximo','pendiente',now()-interval '23 hours 40 minutes')`));
+await datos.cerrar();
 await import('../api/server.mts');
 let navegador;
 try {
@@ -23,9 +29,15 @@ try {
     await page.locator('.horas button').count())throw Error('Se ofrecen turnos en el pasado');
  await page.getByLabel('Fecha de agenda').fill('2099-01-02');
  await page.getByText('viernes, 2 de enero',{exact:true}).waitFor();
+ await page.locator('.avisos .urgente').waitFor();
+ await click('Plazos');
+ await page.locator('input[name=plazo]').fill('6');
+ await click('Guardar plazos');
+ await page.getByRole('dialog').waitFor({state:'hidden'});
  await click('09:00');
  await page.getByLabel('Paciente ficticio').fill('Luis Pérez');
  await click('Guardar solicitud');
+ await page.locator('.vigente').filter({hasText:'6 h'}).waitFor();
  await click('Aprobar');
  await click('Simular evento externo');
  await click('Confirmar');
@@ -37,6 +49,40 @@ try {
  await page.locator('select[name=turno]').selectOption('810');
  await click('Guardar cambio');
  await page.getByText('13:30 · Actopan').waitFor();
+ await click('Recuperar');
+ await click('Confirmar recuperación');
+ await page.getByRole('checkbox').check();
+ await click('Confirmar recuperación');
+ await page.getByText('Recuperada',{exact:true}).waitFor();
+ await page.getByText('08:00 · Pachuca',{exact:true}).waitFor();
+ if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Desbordamiento de historial móvil');
+ // El siguiente día hábil entra siempre en una ventana de cuatro días.
+ const {horaConsultorio}=await import('../shared/horario.mts');
+ const proximo=new Date(horaConsultorio().hoy+'T12:00:00Z');
+ do{proximo.setUTCDate(proximo.getUTCDate()+1)}while([0,6].includes(proximo.getUTCDay()));
+ const fecha=proximo.toISOString().slice(0,10);
+ await click('Plazos');
+ await page.locator('input[name=anticipacion]').fill('96');
+ await click('Guardar plazos');
+ await page.getByRole('dialog').waitFor({state:'hidden'});
+ await click('09:30');
+ await page.getByLabel('Paciente ficticio').fill('Adelanto de prueba');
+ await click('Guardar solicitud');
+ await page.locator('article').filter({hasText:'Adelanto de prueba'}).getByText('Mover').click();
+ await page.getByLabel('Nueva fecha').fill(fecha);
+ await page.locator('[role=dialog] select').first().selectOption('Actopan');
+ await page.locator('select[name=turno]').selectOption('810');
+ await page.locator('input[name=excepcion]').check();
+ await click('Guardar cambio');
+ await page.getByRole('dialog').waitFor({state:'hidden'});
+ if(!await page.getByRole('button',{name:'Nueva solicitud'}).isDisabled())throw Error('Se permite una solicitud cercana');
+ await page.locator('article').filter({hasText:'Adelanto de prueba'}).getByText('Aprobar').waitFor();
+ await click('14:00 *');
+ await page.getByLabel('Paciente ficticio').fill('Directa de prueba');
+ await click('Confirmar cita');
+ await page.locator('input[name=excepcion]').check();
+ await click('Confirmar cita');
+ await page.locator('article').filter({hasText:'Directa de prueba'}).getByText('Cancelar',{exact:true}).waitFor();
  console.log('OK Chrome');
  process.exitCode=0;
 } catch(e){console.error(e.message);process.exitCode=1}
